@@ -51,8 +51,8 @@ executes `SELECT 1`, closes the session and disposes its pool when finished.
 
 ## Tests
 
-From `backend/`, run `.venv\Scripts\python.exe -m unittest discover -s tests -v`
-(or `.venv/bin/python -m unittest discover -s tests -v` on Linux/macOS).
+Install the development dependencies and run pytest as described in
+[Running tests](../README.md#running-tests).
 Unit tests use an isolated in-memory SQLite database and require no credentials.
 PostgreSQL integration checks are opt-in: set `COMPANY_BRAIN_TEST_POSTGRES=1`
 to test `SELECT 1` and recovery after a failed transaction against the configured
