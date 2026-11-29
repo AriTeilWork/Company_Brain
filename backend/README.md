@@ -13,6 +13,7 @@ The backend is organized by responsibility:
 | [`models/`](models/) | Domain and persistence models. |
 | [`schemas/`](schemas/) | Request, response and validation schemas. |
 | [`services/`](services/) | Business logic used by API handlers. |
+| [`tests/`](tests/) | Automated backend tests. |
 
 Keep desktop application code in [`../desktop/`](../desktop/) and project
 documentation in [`../docs/`](../docs/).
@@ -46,6 +47,38 @@ OpenAPI: <http://127.0.0.1:8000/openapi.json>.
 Health check: `GET /api/v1/health` returns `{"status": "healthy"}`.
 
 Stop with `Ctrl+C`. Use `--reload` only during development.
+
+## Running tests
+
+Install the development dependencies and run pytest from `backend/`.
+
+### Windows PowerShell
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest
+```
+
+### Linux / macOS
+
+```sh
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+```
+
+Pytest discovers the existing `unittest` tests and new pytest tests. The default
+suite uses isolated test data and does not require a running PostgreSQL instance.
+See [database tests](database/README.md#tests) for optional PostgreSQL checks.
+To run pytest from the repository root, pass `-c backend/pytest.ini`.
+
+### Docker
+
+Run from the repository root:
+
+```sh
+docker build -t company-brain-backend-test backend
+docker run --rm company-brain-backend-test sh -c "python -m pip install -r requirements-dev.txt && python -m pytest"
+```
 
 ## Configuration
 
