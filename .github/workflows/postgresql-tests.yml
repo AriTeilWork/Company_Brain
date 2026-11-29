@@ -1,0 +1,42 @@
+name: PostgreSQL integration tests
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/postgresql-tests.yml'
+
+jobs:
+  postgresql:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: company_brain_test
+          POSTGRES_USER: company_brain_test
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U company_brain_test -d company_brain_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend image
+        run: docker build -t company-brain-backend-test backend
+      - name: Run PostgreSQL and backend tests
+        env:
+          DATABASE_URL: postgresql://company_brain_test:test-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/company_brain_test
+          COMPANY_BRAIN_TEST_POSTGRES: '1'
+          COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS: '1'
+        run: >-
+          docker run --rm --network host
+          -e DATABASE_URL
+          -e COMPANY_BRAIN_TEST_POSTGRES
+          -e COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS
+          company-brain-backend-test python -m unittest discover -s tests -v
