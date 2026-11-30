@@ -46,6 +46,16 @@ Swagger UI: <http://127.0.0.1:8000/docs>.
 OpenAPI: <http://127.0.0.1:8000/openapi.json>.
 Health check: `GET /api/v1/health` returns `{"status": "healthy"}`.
 
+## Customer search
+
+`GET /api/v1/customers` returns customer records ordered by `customer_id`.
+An optional `q` searches customer IDs and organisation names using a
+case-insensitive substring match. `limit` defaults to 20 and accepts 1–100;
+`offset` defaults to 0 and must be non-negative. The response includes `items`,
+the total number of matching records, and the applied `limit` and `offset`.
+Invalid pagination returns HTTP 422. The endpoint is documented in Swagger at
+`/docs`.
+
 Stop with `Ctrl+C`. Use `--reload` only during development.
 
 ## Running tests
