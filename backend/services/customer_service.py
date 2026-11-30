@@ -4,6 +4,8 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from models.customer import Customer
 
+_LIKE_ESCAPE = "\\"
+
 
 def search_customers(
     session: Session,
@@ -14,11 +16,14 @@ def search_customers(
 ) -> tuple[list[Customer], int]:
     filters: list[ColumnElement[bool]] = []
     if q is not None:
-        search_pattern = f"%{q}%"
+        escaped_query = q.replace(_LIKE_ESCAPE, _LIKE_ESCAPE * 2)
+        escaped_query = escaped_query.replace("%", f"{_LIKE_ESCAPE}%")
+        escaped_query = escaped_query.replace("_", f"{_LIKE_ESCAPE}_")
+        search_pattern = f"%{escaped_query}%"
         filters.append(
             or_(
-                Customer.customer_id.ilike(search_pattern),
-                Customer.organisation_name.ilike(search_pattern),
+                Customer.customer_id.ilike(search_pattern, escape=_LIKE_ESCAPE),
+                Customer.organisation_name.ilike(search_pattern, escape=_LIKE_ESCAPE),
             )
         )
 

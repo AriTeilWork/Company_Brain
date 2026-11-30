@@ -16,6 +16,7 @@ CUSTOMERS = (
     ("CUST-002", "West Quay Accounting", "it@westquay.example", "Central Office"),
     ("CUST-003", "Harbour Room Events", "it@harbourroom.example", "Event Office"),
     ("OTHER-001", "Other Organisation", "it@other.example", "Other Office"),
+    ("SPECIAL%_001", "Percent_% Organisation", "it@special.example", "Special Office"),
 )
 
 
@@ -83,6 +84,18 @@ class CustomerSearchTests(unittest.TestCase):
             {"items": [], "total": 0, "limit": 20, "offset": 0},
         )
 
+    def test_search_treats_percent_and_underscore_as_literals(self) -> None:
+        for query in ("%", "_"):
+            with self.subTest(query=query):
+                response = self.client.get("/api/v1/customers", params={"q": query})
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["total"], 1)
+                self.assertEqual(
+                    [item["customer_id"] for item in response.json()["items"]],
+                    ["SPECIAL%_001"],
+                )
+
     def test_pagination_is_ordered_and_total_is_unpaginated(self) -> None:
         response = self.client.get(
             "/api/v1/customers",
@@ -99,10 +112,25 @@ class CustomerSearchTests(unittest.TestCase):
         )
 
     def test_invalid_pagination_returns_unprocessable_entity(self) -> None:
-        for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}):
+        for params in (
+            {"limit": 0},
+            {"limit": 101},
+            {"offset": -1},
+            {"offset": 9223372036854775808},
+        ):
             with self.subTest(params=params):
                 response = self.client.get("/api/v1/customers", params=params)
                 self.assertEqual(response.status_code, 422)
+
+    def test_maximum_postgresql_bigint_offset_is_accepted(self) -> None:
+        response = self.client.get(
+            "/api/v1/customers",
+            params={"offset": 9223372036854775807},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["offset"], 9223372036854775807)
+        self.assertEqual(response.json()["items"], [])
 
     def test_customer_search_is_in_openapi(self) -> None:
         response = self.client.get("/openapi.json")
