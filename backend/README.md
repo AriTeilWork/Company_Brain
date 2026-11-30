@@ -49,6 +49,16 @@ Customer detail: `GET /api/v1/customers/{customer_id}` returns one customer or
 HTTP 404 when the ID is unknown. Both endpoints are documented in Swagger at
 `/docs`.
 
+## Customer search
+
+`GET /api/v1/customers` returns customer records ordered by `customer_id`.
+An optional `q` searches customer IDs and organisation names using a
+case-insensitive substring match. `limit` defaults to 20 and accepts 1–100;
+`offset` defaults to 0 and must be non-negative. The response includes `items`,
+the total number of matching records, and the applied `limit` and `offset`.
+Invalid pagination returns HTTP 422. The endpoint is documented in Swagger at
+`/docs`.
+
 Stop with `Ctrl+C`. Use `--reload` only during development.
 
 ## Running tests

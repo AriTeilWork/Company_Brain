@@ -8,3 +8,11 @@ class CustomerResponse(BaseModel):
     organisation_name: str
     support_email: str
     site: str
+
+
+class CustomerSearchResponse(BaseModel):
+    items: list[CustomerResponse]
+    total: int
+    limit: int
+    offset: int
+      
