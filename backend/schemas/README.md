@@ -1,4 +1,4 @@
 # Schemas
 
-Place request, response and validation schemas here. The health endpoint's
-response schema is defined in `health.py`.
+Place request, response and validation schemas here. Health and customer
+response schemas are defined in `health.py` and `customer.py`.
