@@ -34,3 +34,8 @@ def search_customers(
         .offset(offset)
     ).all()
     return items, total
+
+
+def get_customer(session: Session, customer_id: str) -> Customer | None:
+    return session.get(Customer, customer_id)
+  
