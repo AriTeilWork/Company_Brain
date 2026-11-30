@@ -66,11 +66,37 @@ The backend runs as the unprivileged `companybrain` user and listens only on the
 
 ### Deploy a new version
 
+Run on LXC 2 after changes are merged to `main`:
+
 ```bash
 runuser -u companybrain -- git -C /opt/company-brain pull
 runuser -u companybrain -- /opt/company-brain/.venv/bin/pip install -r /opt/company-brain/backend/requirements.txt
-systemctl restart company-brain-backend
 ```
+
+### Apply database migrations
+
+Migrations are not run on API startup. After every deployment that adds a file
+in `backend/migrations/versions/`, apply them to the data container. The
+settings file is readable only by root, so load it first and run Alembic as the
+service user:
+
+```bash
+cd /opt/company-brain/backend
+set -a; . /etc/company-brain/backend.env; set +a
+runuser -u companybrain -- /opt/company-brain/.venv/bin/python -m alembic upgrade head
+runuser -u companybrain -- /opt/company-brain/.venv/bin/python -m alembic current
+unset DATABASE_URL
+```
+
+`alembic current` must end with `(head)`. Then restart the backend:
+
+```bash
+systemctl restart company-brain-backend
+systemctl status company-brain-backend --no-pager
+```
+
+If the service does not start, check the log with
+`journalctl -u company-brain-backend -n 50 --no-pager`.
 
 ## LXC 3: Data (PostgreSQL)
 
@@ -104,7 +130,9 @@ systemctl restart postgresql
 | Check | Command | Expected result |
 | --- | --- | --- |
 | Gateway is public | `curl http://<public-web-address>/health` | `gateway ok` |
-| Gateway reaches backend | `curl -i http://<public-web-address>/api/` | JSON response from FastAPI (`404 {"detail":"Not Found"}` until API routes exist) |
+| Backend health through gateway | `curl http://<public-web-address>/api/v1/health` | `{"status":"healthy"}` |
+| Backend reaches database through gateway | `curl http://<public-web-address>/api/v1/customers` | JSON list, e.g. `{"items":[],"total":0,"limit":20,"offset":0}` |
+| Migrations are applied | `alembic current` (LXC 2, see above) | Revision ending with `(head)` |
 | Backend runs | `systemctl status company-brain-backend` (LXC 2) | `active (running)` |
 | Backend reaches database | `psql "$DATABASE_URL" -c "SELECT current_user;"` (LXC 2) | `company_brain` |
 | Database is restricted | `psql "host=10.0.3.124 dbname=company_brain user=company_brain"` (LXC 1) | `no pg_hba.conf entry for host "10.0.3.122"` |
