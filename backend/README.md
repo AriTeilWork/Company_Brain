@@ -160,3 +160,38 @@ Revision `0045_devices` adds `devices`, keyed by the supplied string
 to `active`, `in_repair` and `retired`. Reverting the revision drops only the
 device registry.
 Migrations are manual and do not run during API startup.
+
+## Import sample data
+
+Imports are explicit commands; the API never runs them on startup. Run them
+from `backend/` after `alembic upgrade head`, with `DATABASE_URL` set.
+
+### Customers
+
+```sh
+python -m commands.import_customers path/to/customers.csv
+```
+
+The file must be UTF-8 CSV with the headers `customer_id`, `organisation_name`,
+`support_email` and `site`. Rows are upserted by `customer_id`: new customers
+are created, changed values are updated, and customers missing from the file
+are kept. The whole file is validated first. Any invalid row stops the import
+with its row number and reason, and nothing is saved.
+
+```text
+Customer import complete: 3 created, 0 updated, 0 unchanged.
+Customer import failed: row 3: organisation_name is required. No changes were saved.
+```
+
+Tests: `tests/test_customer_import.py` runs on SQLite with no setup.
+`tests/test_customer_import_postgresql.py` repeats import, re-import, update and
+rollback checks on PostgreSQL in a temporary schema when
+`COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1` is set. GitHub Actions runs both
+against a PostgreSQL 17 service.
+
+In Docker Compose, copy the file into the backend container first:
+
+```sh
+docker compose cp path/to/customers.csv backend:/tmp/customers.csv
+docker compose exec backend python -m commands.import_customers /tmp/customers.csv
+```
