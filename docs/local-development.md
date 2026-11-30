@@ -1,46 +1,132 @@
 # Local development environment
 
-Docker Compose runs the services needed for local development. The deployed system runs on three LXC containers instead (see `deploy/`).
+Run PostgreSQL and FastAPI with Docker Compose, and the Avalonia desktop client
+on your machine. Run the commands below from the repository root.
 
-## Requirements
+## Required software
 
-- Docker Desktop (Windows/macOS) or Docker Engine with the Compose plugin (Linux)
+| Software | Required for |
+| --- | --- |
+| [Git](https://git-scm.com/install/) and access to this repository | Cloning and updating the source code. |
+| [Docker Desktop or Docker Engine with the Compose plugin](https://docs.docker.com/compose/install/) | Running PostgreSQL and the backend. On Windows, start Docker Desktop with Linux containers enabled. |
+| [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) | Building and running the desktop client. Install SDK 11.0.100 or a later compatible 11.0 SDK, as selected by `desktop/global.json`. |
+| [Python 3.13](https://www.python.org/downloads/) | Only needed when running the backend outside Docker; see the [backend instructions](../backend/README.md#local-development). |
 
-## Start the development stack
+Docker supplies PostgreSQL 17 and Python 3.13. Python packages and NuGet packages
+are installed by the build and restore commands; they do not need separate setup.
+An internet connection is needed for the first build.
 
-Create `.env` and set `POSTGRES_PASSWORD` if you have not already configured the stack.
+Verify Git and the running Docker engine:
 
-```bash
-cp .env.example .env      # PowerShell: Copy-Item .env.example .env
+```sh
+git --version
+docker version
+docker compose version
 ```
 
-```bash
+`docker version` should report both a client and a server.
+
+## Get the source and configure the environment
+
+```sh
+git clone https://github.com/AriTeilWork/Company_Brain.git
+cd Company_Brain
+```
+
+Copy the environment template once. In Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+On Linux/macOS:
+
+```sh
+cp .env.example .env
+```
+
+Edit `.env` and replace `POSTGRES_PASSWORD=change-me` with your local development
+password. Keep `DATABASE_URL` in sync with `POSTGRES_USER`, `POSTGRES_PASSWORD`,
+`POSTGRES_PORT`, and `POSTGRES_DB`; its host is `localhost` for a backend running
+directly on your machine. `.env` is ignored by Git and must stay local.
+
+Compose derives its own backend `DATABASE_URL` from `POSTGRES_*`, using `db:5432`.
+If your credentials contain URL-reserved characters, percent-encode them in
+`DATABASE_URL` and set `COMPOSE_DATABASE_URL` with the same encoded credentials
+and host `db:5432`, following `.env.example`.
+
+## Start and verify the backend
+
+```sh
+docker compose config --quiet
 docker compose up --build -d
-docker compose ps         # db should show "healthy" and backend should be running
+docker compose ps
 ```
 
-The backend starts once PostgreSQL is healthy. Compose sets its `DATABASE_URL`
-from the `POSTGRES_*` credentials using `db:5432`. If the credentials contain
-URL-reserved characters, set `COMPOSE_DATABASE_URL` in `.env` with the encoded
-credentials and the same `db:5432` address.
+Wait for `db` to show `healthy` and `backend` to be running. Apply the database
+migrations explicitly; API startup does not run them:
+
+```sh
+docker compose exec backend python -m alembic upgrade head
+docker compose exec backend python -m alembic current
+docker compose exec backend python -m database.check
+```
+
+The migration status should show `(head)`, and the database check should print
+`PostgreSQL SELECT 1: 1`.
 
 - API: <http://127.0.0.1:8000/>
 - Swagger UI: <http://127.0.0.1:8000/docs>
 - Health check: <http://127.0.0.1:8000/api/v1/health> returns HTTP 200 and `{"status":"healthy"}`.
 
-## Connect with psql
+Run the backend tests, including the PostgreSQL checks, against this local stack:
 
-```bash
-docker compose exec db psql -U company_brain -d company_brain
+```sh
+docker compose exec -e COMPANY_BRAIN_TEST_POSTGRES=1 -e COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1 backend python -m unittest discover -s tests -v
 ```
 
-## Stop and reset
+The migration tests create and remove their own temporary PostgreSQL schemas.
 
-```bash
-docker compose down       # stop, keep data in the pgdata volume
-docker compose down -v    # stop and delete the database volume
+## Build and run the desktop client
+
+In Windows PowerShell:
+
+```powershell
+.\desktop\dotnet.ps1 --version
+.\desktop\dotnet.ps1 restore CompanyBrain.Client.sln
+.\desktop\dotnet.ps1 build CompanyBrain.Client.sln --no-restore
+.\desktop\dotnet.ps1 test CompanyBrain.Client.sln --no-build --filter 'TestCategory!=Integration'
+.\desktop\dotnet.ps1 run --project CompanyBrain.Client.csproj --no-build
 ```
 
-Running `docker compose up --build -d` again reuses the existing PostgreSQL data.
-If port 5432 is already in use on your machine, change `POSTGRES_PORT` in `.env`.
-The backend in Compose continues to connect to `db:5432`.
+The SDK version should start with `11.0`. The wrapper uses an SDK in
+`.local/dotnet-sdk` when present, otherwise the installed SDK.
+
+On Linux/macOS, run the same commands with `dotnet` instead of
+`.\desktop\dotnet.ps1`, from `desktop/` so `global.json` is used.
+
+The desktop client's default API address is `http://127.0.0.1:8000/api/v1/`.
+The current screens use sample data. See the [desktop instructions](../desktop/README.md)
+for API configuration, the backend smoke test, and optional VS Code extensions.
+
+## Stop and troubleshoot
+
+Close the desktop app and stop the containers with:
+
+```sh
+docker compose down
+```
+
+This preserves database data. Run `docker compose up --build -d` to start again.
+To delete the local database as well, use `docker compose down -v`, then restart
+and reapply the migrations.
+
+- Docker cannot connect: start Docker Desktop or the Docker Engine service and rerun `docker version`.
+- Port 5432 is occupied: change `POSTGRES_PORT` and the port in the host `DATABASE_URL` in `.env`. Compose still uses `db:5432` internally.
+- Port 8000 is occupied: stop the other backend process or container before starting this stack.
+- Database authentication fails after editing credentials: an existing volume keeps its original PostgreSQL credentials. Restore those credentials, or delete the local database with `docker compose down -v` if its data can be discarded.
+- A service fails: inspect `docker compose logs backend db`.
+- The .NET SDK is missing or incompatible: install the .NET 11 SDK, reopen the terminal, and rerun the version check.
+
+Deployment to the project's LXC containers is covered in the separate
+[deployment instructions](deployment.md).
