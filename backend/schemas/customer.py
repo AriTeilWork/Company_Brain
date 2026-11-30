@@ -15,3 +15,4 @@ class CustomerSearchResponse(BaseModel):
     total: int
     limit: int
     offset: int
+      

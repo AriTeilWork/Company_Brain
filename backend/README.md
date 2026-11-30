@@ -45,6 +45,9 @@ API: <http://127.0.0.1:8000/>.
 Swagger UI: <http://127.0.0.1:8000/docs>.
 OpenAPI: <http://127.0.0.1:8000/openapi.json>.
 Health check: `GET /api/v1/health` returns `{"status": "healthy"}`.
+Customer detail: `GET /api/v1/customers/{customer_id}` returns one customer or
+HTTP 404 when the ID is unknown. Both endpoints are documented in Swagger at
+`/docs`.
 
 ## Customer search
 
