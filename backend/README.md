@@ -154,4 +154,9 @@ can coexist with published revisions.
 Revision `0036_customers` adds `customers` with the stable string `customer_id`
 from `customers.csv` as its primary key. Organisation name, support email and
 site are required. All four fields reject null and blank values.
+Revision `0045_devices` adds `devices`, keyed by the supplied string
+`device_id`. Each device requires a customer and all listed laptop fields;
+`customer_id` references `customers.customer_id`. Device statuses are limited
+to `active`, `in_repair` and `retired`. Reverting the revision drops only the
+device registry.
 Migrations are manual and do not run during API startup.
