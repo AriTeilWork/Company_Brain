@@ -124,6 +124,47 @@ def test_invalid_input_reports_row_and_reason(session_factory, tmp_path, content
     assert reason in error.value.reason
 
 
+# Regression tests for issues found in review: malformed CSV must be rejected
+# and must not change the database.
+def test_unclosed_quote_is_rejected_and_database_is_unchanged(session_factory, tmp_path):
+    run_import(session_factory, SAMPLE_CSV)
+    malformed = (
+        HEADER
+        + "CUST-001,Renamed Studio,it@birchline.example,Studio Office\n"
+        + 'CUST-003,Harbour Room Events,it@harbourroom.example,"Event Office\n'
+    )
+
+    with pytest.raises(CustomerImportError) as error:
+        run_import(session_factory, write_csv(tmp_path, malformed))
+
+    assert error.value.row == 3
+    assert "invalid CSV" in error.value.reason
+    assert all_customers(session_factory)[0][1] == "Birchline Design Studio"
+    assert len(all_customers(session_factory)) == 3
+
+
+def test_unclosed_quote_in_header_is_rejected(session_factory, tmp_path):
+    with pytest.raises(CustomerImportError) as error:
+        run_import(session_factory, write_csv(tmp_path, '"customer_id,organisation_name\n'))
+
+    assert error.value.row == 1
+    assert all_customers(session_factory) == []
+
+
+def test_whitespace_around_headers_is_accepted(session_factory, tmp_path):
+    content = (
+        "customer_id , organisation_name,support_email ,site\n"
+        "CUST-001,Birchline Design Studio,it@birchline.example,Studio Office\n"
+    )
+
+    result = run_import(session_factory, write_csv(tmp_path, content))
+
+    assert result.created == 1
+    assert all_customers(session_factory) == [
+        ("CUST-001", "Birchline Design Studio", "it@birchline.example", "Studio Office")
+    ]
+
+
 def test_invalid_row_rolls_back_the_whole_import(session_factory, tmp_path):
     run_import(session_factory, SAMPLE_CSV)
     content = (

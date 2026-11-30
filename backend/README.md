@@ -178,6 +178,12 @@ Customer import complete: 3 created, 0 updated, 0 unchanged.
 Customer import failed: row 3: organisation_name is required. No changes were saved.
 ```
 
+Tests: `tests/test_customer_import.py` runs on SQLite with no setup.
+`tests/test_customer_import_postgresql.py` repeats import, re-import, update and
+rollback checks on PostgreSQL in a temporary schema when
+`COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1` is set. GitHub Actions runs both
+against a PostgreSQL 17 service.
+
 In Docker Compose, copy the file into the backend container first:
 
 ```sh

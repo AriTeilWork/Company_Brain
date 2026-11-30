@@ -41,35 +41,51 @@ def read_customer_csv(path: Path) -> list[CustomerRecord]:
     """Parse and validate the whole file before anything is written."""
     try:
         with path.open(encoding="utf-8-sig", newline="") as file:
-            reader = csv.DictReader(file)
-            _validate_headers(reader.fieldnames)
-            records: list[CustomerRecord] = []
-            seen_ids: dict[str, int] = {}
-            for row in reader:
-                line = reader.line_num
-                if None in row:
-                    raise CustomerImportError("row has more values than headers", line)
-                values = {name: (row[name] or "").strip() for name in CUSTOMER_CSV_HEADERS}
-                for name, value in values.items():
-                    if not value:
-                        raise CustomerImportError(f"{name} is required", line)
-                if "@" not in values["support_email"]:
-                    raise CustomerImportError("support_email is not a valid email address", line)
-                customer_id = values["customer_id"]
-                if customer_id in seen_ids:
-                    raise CustomerImportError(
-                        f"duplicate customer_id {customer_id} (first seen on row {seen_ids[customer_id]})",
-                        line,
-                    )
-                seen_ids[customer_id] = line
-                records.append(CustomerRecord(**values))
+            # strict=True rejects malformed CSV such as an unclosed quote,
+            # instead of silently reading the rest of the file into one field.
+            reader = csv.DictReader(file, strict=True)
+            try:
+                headers = reader.fieldnames
+            except csv.Error as error:
+                raise CustomerImportError(f"invalid CSV: {error}", 1) from None
+            _validate_headers(headers)
+            # Read rows with the same stripped names that were validated.
+            reader.fieldnames = [header.strip() for header in headers]
+            return _read_records(reader)
     except FileNotFoundError:
         raise CustomerImportError(f"file not found: {path}") from None
     except UnicodeDecodeError:
         raise CustomerImportError("file is not valid UTF-8") from None
-    except csv.Error as error:
-        raise CustomerImportError(f"invalid CSV: {error}") from None
-    return records
+
+
+def _read_records(reader: csv.DictReader) -> list[CustomerRecord]:
+    records: list[CustomerRecord] = []
+    seen_ids: dict[str, int] = {}
+    rows = iter(reader)
+    while True:
+        line = reader.line_num + 1  # first line of the next record
+        try:
+            row = next(rows)
+        except StopIteration:
+            return records
+        except csv.Error as error:
+            raise CustomerImportError(f"invalid CSV: {error}", line) from None
+        if None in row:
+            raise CustomerImportError("row has more values than headers", line)
+        values = {name: (row[name] or "").strip() for name in CUSTOMER_CSV_HEADERS}
+        for name, value in values.items():
+            if not value:
+                raise CustomerImportError(f"{name} is required", line)
+        if "@" not in values["support_email"]:
+            raise CustomerImportError("support_email is not a valid email address", line)
+        customer_id = values["customer_id"]
+        if customer_id in seen_ids:
+            raise CustomerImportError(
+                f"duplicate customer_id {customer_id} (first seen on row {seen_ids[customer_id]})",
+                line,
+            )
+        seen_ids[customer_id] = line
+        records.append(CustomerRecord(**values))
 
 
 def _validate_headers(headers: list[str] | None) -> None:
