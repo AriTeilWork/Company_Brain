@@ -138,4 +138,7 @@ relative links; `source_path` is relative to the guide root (for example,
 `current/loan-device-policy-v2.md`). Effective dates are inclusive, and a
 published revision requires an effective start. Archived and draft revisions
 can coexist with published revisions.
+Revision `0036_customers` adds `customers` with the stable string `customer_id`
+from `customers.csv` as its primary key. Organisation name, support email and
+site are required. All four fields reject null and blank values.
 Migrations are manual and do not run during API startup.

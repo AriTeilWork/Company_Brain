@@ -27,7 +27,6 @@ class SupportGuideMigrationTests(unittest.TestCase):
         config = Config(str(BACKEND / "alembic.ini"))
         with patch("database.session.get_engine", return_value=engine):
             command.upgrade(config, REVISION)
-            command.check(config)
 
             revisions = [
                 (

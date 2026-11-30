@@ -54,6 +54,8 @@ class MigrationTests(unittest.TestCase):
         self.assertIn("CREATE TABLE alembic_version", sql)
         self.assertIn("CREATE TABLE support_guide_revisions", sql)
         self.assertIn("PRIMARY KEY (guide_id, version)", sql)
+        self.assertIn("CREATE TABLE customers", sql)
+        self.assertIn("PRIMARY KEY (customer_id)", sql)
         self.assertIn("0001", sql)
         self.assertNotIn("p@ss%", sql)
         self.assertNotIn("p%40ss%25", sql)
@@ -69,9 +71,20 @@ class MigrationTests(unittest.TestCase):
         self.assertIn("DROP TABLE support_guide_revisions", output.getvalue())
         self.assertEqual(output.getvalue().count("DROP TABLE"), 1)
 
+        output = io.StringIO()
+        with patch("database.session.get_engine", return_value=engine):
+            command.downgrade(
+                migration_config(output_buffer=output),
+                "0036_customers:0044_support_guide_revisions",
+                sql=True,
+            )
+        self.assertIn("DROP TABLE customers", output.getvalue())
+        self.assertEqual(output.getvalue().count("DROP TABLE"), 1)
+
     def test_autogeneration_reads_shared_metadata_and_renders_revision_template(self) -> None:
         config = migration_config()
         command.upgrade(config, "head")
+        command.check(config)
         scripts = ScriptDirectory.from_config(config)
         revisions = Path(self.temporary.name) / "versions"
         revisions.mkdir()
