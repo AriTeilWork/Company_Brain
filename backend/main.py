@@ -1,8 +1,10 @@
 from fastapi import FastAPI
 
+from api.v1.customers import router as customers_router
 from api.v1.health import router as health_router
 
 app = FastAPI(title="Company Brain API")
+app.include_router(customers_router)
 app.include_router(health_router)
 
 
