@@ -229,3 +229,42 @@ In Docker Compose, copy the file into the backend container first:
 docker compose cp path/to/customers.csv backend:/tmp/customers.csv
 docker compose exec backend python -m commands.import_customers /tmp/customers.csv
 ```
+
+### Support agreements
+
+Import customers first. Then pass the sample pack root:
+
+```sh
+python -m commands.import_agreements path/to/ember-island-company-brain
+```
+
+The command reads `data/agreement-index.csv` from the pack root (use `--index`
+for another file relative to the root). The index must be UTF-8 CSV with the
+headers `agreement_id`, `customer_id`, `title`, `support_plan`, `valid_from`,
+`valid_until` and `pdf_path`. Dates use `YYYY-MM-DD`, end dates are inclusive,
+and `valid_until` cannot be earlier than `valid_from`. Each `pdf_path` must be
+relative to the pack root and stay inside it; the referenced file must be a PDF.
+
+The whole index and every PDF are validated before anything is written.
+Agreements are upserted by `agreement_id` with their original PDF bytes:
+new agreements are created, changed metadata or documents are updated, and
+agreements missing from the index are kept. An unknown customer, missing PDF
+or invalid row stops the import with its row number and reason, and nothing
+is saved.
+
+```text
+Agreement import complete: 4 created, 0 updated, 0 unchanged.
+Agreement import failed: row 5: PDF file not found: agreements/agr-003-2026.pdf. No changes were saved.
+```
+
+Tests: `tests/test_agreement_import.py` runs on SQLite with no setup.
+`tests/test_agreement_import_postgresql.py` checks stored `BYTEA` content,
+re-imports, changed PDFs and rollback on PostgreSQL in a temporary schema when
+`COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1` is set.
+
+In Docker Compose, copy the pack into the backend container first:
+
+```sh
+docker compose cp path/to/ember-island-company-brain backend:/tmp/pack
+docker compose exec backend python -m commands.import_agreements /tmp/pack
+```
