@@ -90,6 +90,19 @@ def test_get_missing_device_returns_404() -> None:
         engine.dispose()
 
 
+def test_device_id_with_nul_byte_returns_422() -> None:
+    engine, override_get_session = setup_device_database()
+    app.dependency_overrides[get_session] = override_get_session
+    try:
+        with TestClient(app) as client:
+            response = client.get("/api/v1/devices/%00")
+
+        assert response.status_code == 422
+    finally:
+        app.dependency_overrides.pop(get_session, None)
+        engine.dispose()
+
+
 def test_device_detail_is_documented_in_openapi() -> None:
     openapi = app.openapi()
     operation = openapi["paths"]["/api/v1/devices/{device_id}"]["get"]

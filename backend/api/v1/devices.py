@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy.orm import Session
 
 from database.session import get_session
@@ -25,7 +25,10 @@ router = APIRouter(prefix="/api/v1/devices", tags=["devices"])
     },
 )
 def get_device_by_id(
-    device_id: str,
+    device_id: Annotated[
+        str,
+        Path(pattern=r"^[^\x00]+$", description="Stable device identifier."),
+    ],
     session: Annotated[Session, Depends(get_session)],
 ) -> DeviceResponse:
     result = get_device(session, device_id)
