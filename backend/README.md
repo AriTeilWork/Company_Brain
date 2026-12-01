@@ -83,6 +83,23 @@ All remaining terms must match after stemming and stop-word removal.
 `alembic upgrade head` applies the GIN index in revision `0046_guide_search`.
 Set `COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1` to test it against PostgreSQL.
 
+## Support agreements
+
+`GET /api/v1/customers/{customer_id}/agreements` lists every agreement of a
+customer, including historical ones, ordered by `valid_from` (newest first) and
+then `agreement_id`. Each item has `agreement_id`, `customer_id`, `title`,
+`support_plan`, `valid_from`, `valid_until` and a relative `pdf_url`. Validity
+dates are inclusive. The list uses the standard `items`, `total`, `limit` (1–100,
+default 20) and `offset` (non-negative, default 0) envelope and reads only
+metadata, never PDF bytes. An existing customer without agreements returns an
+empty list; an unknown customer returns HTTP 404.
+
+`GET /api/v1/agreements/{agreement_id}/pdf` returns the stored PDF unchanged with
+`Content-Type: application/pdf` and an inline filename based on the agreement
+ID, or HTTP 404 for an unknown agreement. It does not need the original sample
+files. Revision `0040_agreement_customer_index` adds the
+`(customer_id, valid_from)` index used by the customer list.
+
 Stop with `Ctrl+C`. Use `--reload` only during development.
 
 ## Running tests
