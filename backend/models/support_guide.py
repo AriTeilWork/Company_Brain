@@ -1,9 +1,18 @@
 from datetime import date
 
-from sqlalchemy import CheckConstraint, Date, String, Text
+from sqlalchemy import CheckConstraint, Date, Index, String, Text, literal_column
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database.base import Base
+
+
+_GUIDE_SEARCH_CONFIG_SQL = "'english'::regconfig"
+GUIDE_SEARCH_CONFIG = literal_column(_GUIDE_SEARCH_CONFIG_SQL)
+GUIDE_SEARCH_VECTOR = literal_column(
+    f"to_tsvector({_GUIDE_SEARCH_CONFIG_SQL}, (title || ' ') || markdown_body)",
+    type_=TSVECTOR,
+)
 
 
 class SupportGuideRevision(Base):
@@ -32,3 +41,12 @@ class SupportGuideRevision(Base):
     effective_until: Mapped[date | None] = mapped_column(Date, nullable=True)
     markdown_body: Mapped[str] = mapped_column(Text, nullable=False)
     source_path: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+SupportGuideRevision.__table__.append_constraint(
+    Index(
+        "ix_support_guide_revisions_search",
+        GUIDE_SEARCH_VECTOR,
+        postgresql_using="gin",
+    ).ddl_if(dialect="postgresql")
+)

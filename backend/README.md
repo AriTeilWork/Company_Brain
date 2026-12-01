@@ -59,6 +59,29 @@ the total number of matching records, and the applied `limit` and `offset`.
 Invalid pagination returns HTTP 422. The endpoint is documented in Swagger at
 `/docs`.
 
+## Support guides
+
+`GET /api/v1/guides?q=loan` searches the title and stored Markdown of current
+published guides. An omitted or blank `q` lists them all. The `items` are ordered
+by `guide_id` and include `guide_id`, `title`, `version`, `effective_from`, and
+`effective_until`. The response also contains the unpaginated `total`, `limit`
+(1–100, default 20), and `offset` (non-negative, default 0).
+
+`GET /api/v1/guides/{guide_id}` returns the same fields plus `markdown_body`, or
+HTTP 404 when the guide has no current published revision. Both routes choose
+the eligible revision with the latest start date in `Europe/Helsinki`. Start
+and end dates are inclusive. A null end date is open-ended. Ties in start dates
+use descending version text.
+
+Relative guide links open the current revision by guide ID and retain heading
+fragments. Missing targets become plain labels. External URLs are preserved.
+See `/docs` for the response schemas.
+
+Search uses PostgreSQL's `english` configuration with `plainto_tsquery`.
+All remaining terms must match after stemming and stop-word removal.
+`alembic upgrade head` applies the GIN index in revision `0046_guide_search`.
+Set `COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1` to test it against PostgreSQL.
+
 Stop with `Ctrl+C`. Use `--reload` only during development.
 
 ## Running tests
