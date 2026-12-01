@@ -183,6 +183,16 @@ Revision `0045_devices` adds `devices`, keyed by the supplied string
 `customer_id` references `customers.customer_id`. Device statuses are limited
 to `active`, `in_repair` and `retired`. Reverting the revision drops only the
 device registry.
+Revision `0038_support_agreements` adds `support_agreements`, keyed by the
+supplied string `agreement_id` from `agreement-index.csv`. Each agreement
+requires a customer (`customer_id` references `customers.customer_id`), a
+title, a support plan and a validity period; a customer can have several
+agreements. Validity dates are inclusive: an agreement applies on every day
+from `valid_from` through `valid_until`, and `valid_until` cannot be earlier
+than `valid_from`. The original PDF is stored unchanged in the required
+`pdf_content` column (PostgreSQL `BYTEA`), which rejects empty documents.
+The ORM defers loading it until it is accessed. Reverting the revision drops
+only the support agreement table.
 Migrations are manual and do not run during API startup.
 
 ## Import sample data
