@@ -1,38 +1,101 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:CompanyBrain.Client.ViewModels" x:Class="CompanyBrain.Client.Views.CustomersView" x:DataType="vm:MainViewModel">
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <Border Background="White" CornerRadius="10" Margin="0,60,0,0" Padding="32,30,28,42" MinHeight="650">
-            <StackPanel>
-                <TextBlock Classes="pageTitle" Text="West Quay Accounting" TextWrapping="Wrap" FontSize="50" />
-                <TextBlock Text="CUST-002 · Central Office" Classes="muted" FontSize="24" Margin="2,6,0,42" />
-                <Border Classes="card" Padding="18,14,18,26">
-                    <StackPanel Spacing="25">
-                        <TextBlock Classes="sectionTitle" Text="Support agreements" FontSize="30" Margin="4,0,0,0" />
-                        <Border Classes="card" ClipToBounds="True">
-                            <Grid ColumnDefinitions="3.1*,2.8*,1.8*,2.1*" RowDefinitions="70,70">
-                                <Border Grid.ColumnSpan="4" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" />
-                                <Border Grid.RowSpan="2" Grid.Column="0" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0" />
-                                <Border Grid.RowSpan="2" Grid.Column="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0" />
-                                <Border Grid.RowSpan="2" Grid.Column="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0" />
-                                <TextBlock Text="Premium IT support" FontSize="19" Margin="18,0" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="AGR-002-2026B" Margin="18,0" VerticalAlignment="Center" FontSize="19" />
-                                <TextBlock Grid.Column="2" Text="Current" Foreground="{StaticResource AccentBrush}" FontWeight="Bold" Margin="18,0" VerticalAlignment="Center" />
-                                <Button Grid.Column="3" Content="Open PDF" Command="{Binding PlaceholderCommand}" CommandParameter="PDF" Margin="12,11" Padding="14,6" />
-                                <TextBlock Grid.Row="1" Text="Business IT support" FontSize="19" Margin="18,0" VerticalAlignment="Center" />
-                                <TextBlock Grid.Row="1" Grid.Column="1" Text="AGR-002-2026A" Margin="18,0" VerticalAlignment="Center" FontSize="19" />
-                                <TextBlock Grid.Row="1" Grid.Column="2" Text="Expired" Classes="muted" FontWeight="Bold" Margin="18,0" VerticalAlignment="Center" />
-                                <Button Grid.Row="1" Grid.Column="3" Content="Open PDF" Command="{Binding PlaceholderCommand}" CommandParameter="PDF" Margin="12,11" Padding="14,6" />
-                            </Grid>
-                        </Border>
-                    </StackPanel>
-                </Border>
-                <Border Classes="card" Padding="20,14,20,28" Margin="0,28,0,0">
-                    <StackPanel Spacing="26">
-                        <TextBlock Classes="sectionTitle" Text="Registered devices" FontSize="30" />
-                        <Button Classes="link" Command="{Binding NavigateCommand}" CommandParameter="Devices"><TextBlock Text="LT-1042 · Dell Latitude 5450" TextDecorations="Underline" FontSize="22" /></Button>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </Border>
-    </ScrollViewer>
+             xmlns:vm="using:CompanyBrain.Client.ViewModels" xmlns:api="using:CompanyBrain.Client.Api"
+             x:Class="CompanyBrain.Client.Views.CustomersView" x:DataType="vm:MainViewModel">
+    <Grid Margin="26,38,26,39" RowDefinitions="Auto,24,Auto,30,*">
+        <TextBlock Classes="pageTitle" Text="Customers" />
+        <Grid Grid.Row="2" ColumnDefinitions="*,18,124">
+            <Border Classes="searchBox">
+                <Grid ColumnDefinitions="24,*">
+                    <Path Data="{StaticResource SearchIcon}" Stroke="#444F59" StrokeThickness="1.7" Width="22" Height="22" Stretch="Uniform" />
+                    <TextBox Grid.Column="1" Classes="searchInput" Text="{Binding CustomerQuery}" PlaceholderText="Customer ID or organisation name" AutomationProperties.Name="Search customers" KeyDown="OnSearchKeyDown" />
+                </Grid>
+            </Border>
+            <Button Grid.Column="2" Content="Search" Command="{Binding SearchCustomersCommand}" AutomationProperties.Name="Search customers button" />
+        </Grid>
+        <Grid Grid.Row="4" ColumnDefinitions="3.05*,16,6.95*">
+            <Border Classes="card" ClipToBounds="True">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <TextBlock Classes="sectionTitle" Text="Results" Margin="16,15,16,14" />
+                    <Grid Grid.Row="1">
+                        <ListBox Classes="results" ItemsSource="{Binding CustomerResults}" SelectedItem="{Binding SelectedCustomer, Mode=TwoWay}" IsVisible="{Binding HasCustomerResults}" AutomationProperties.Name="Customer results">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="api:CustomerDetail">
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="{Binding OrganisationName}" FontSize="21" FontWeight="Bold" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding CustomerId}" FontSize="18" Classes="muted" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock IsVisible="{Binding IsCustomerSearchLoading}" Text="Searching customers…" Classes="muted" Margin="18" TextWrapping="Wrap" />
+                        <TextBlock IsVisible="{Binding HasCustomerSearchError}" Text="{Binding CustomerSearchError}" Foreground="#A3261A" Margin="18" TextWrapping="Wrap" />
+                        <TextBlock IsVisible="{Binding ShowCustomerSearchEmpty}" Text="No matching customers found." Classes="muted" Margin="18" TextWrapping="Wrap" />
+                        <TextBlock IsVisible="{Binding ShowCustomerSearchPrompt}" Text="Search by customer ID or organisation name." Classes="muted" Margin="18" TextWrapping="Wrap" />
+                    </Grid>
+                    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="12,8">
+                        <Button Content="Previous" Classes="dismiss" Command="{Binding PreviousCustomerPageCommand}" IsEnabled="{Binding CanGoToPreviousCustomerPage}" AutomationProperties.Name="Previous customer results page" />
+                        <TextBlock Grid.Column="1" Text="{Binding CustomerPageLabel}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="Customer results page" />
+                        <Button Grid.Column="2" Content="Next" Classes="dismiss" Command="{Binding NextCustomerPageCommand}" IsEnabled="{Binding CanGoToNextCustomerPage}" AutomationProperties.Name="Next customer results page" />
+                    </Grid>
+                </Grid>
+            </Border>
+            <Border Grid.Column="2" Classes="card" Padding="24,15,24,24">
+                <Grid>
+                    <TextBlock IsVisible="{Binding IsCustomerDetailLoading}" Text="Loading customer…" Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock IsVisible="{Binding HasCustomerDetailError}" Text="{Binding CustomerDetailError}" Foreground="#A3261A" TextWrapping="Wrap" />
+                    <TextBlock IsVisible="{Binding ShowCustomerDetailEmpty}" Text="Select a customer to see its details and registered laptops." Classes="muted" TextWrapping="Wrap" />
+                    <ScrollViewer IsVisible="{Binding HasCurrentCustomer}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="{Binding CurrentCustomer.OrganisationName}" Classes="detailTitle" TextWrapping="Wrap" />
+                            <TextBlock Classes="muted" FontSize="22" Margin="0,3,0,22">
+                                <Run Text="{Binding CurrentCustomer.CustomerId}" />
+                                <Run Text=" · " />
+                                <Run Text="{Binding CurrentCustomer.Site}" />
+                            </TextBlock>
+                            <Border Classes="card" ClipToBounds="True">
+                                <StackPanel>
+                                    <Border Classes="tableRow"><Grid ColumnDefinitions="2*,3*"><TextBlock Classes="tableLabel" Text="Customer ID" /><TextBlock Grid.Column="1" Text="{Binding CurrentCustomer.CustomerId}" FontSize="19" /></Grid></Border>
+                                    <Border Classes="tableRow"><Grid ColumnDefinitions="2*,3*"><TextBlock Classes="tableLabel" Text="Organisation" /><TextBlock Grid.Column="1" Text="{Binding CurrentCustomer.OrganisationName}" FontSize="19" TextWrapping="Wrap" /></Grid></Border>
+                                    <Border Classes="tableRow"><Grid ColumnDefinitions="2*,3*"><TextBlock Classes="tableLabel" Text="Support email" /><TextBlock Grid.Column="1" Text="{Binding CurrentCustomer.SupportEmail}" FontSize="19" TextWrapping="Wrap" /></Grid></Border>
+                                    <Border Classes="tableRow" BorderThickness="0"><Grid ColumnDefinitions="2*,3*"><TextBlock Classes="tableLabel" Text="Site" /><TextBlock Grid.Column="1" Text="{Binding CurrentCustomer.Site}" FontSize="19" /></Grid></Border>
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="card" Padding="16,12,16,18" Margin="0,24,0,0">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="sectionTitle" Text="Registered laptops" />
+                                        <TextBlock Grid.Column="1" Text="{Binding CustomerDevicesLabel}" Classes="muted" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <TextBlock IsVisible="{Binding IsCustomerDevicesLoading}" Text="Loading laptops…" Classes="muted" TextWrapping="Wrap" />
+                                    <TextBlock IsVisible="{Binding HasCustomerDevicesError}" Text="{Binding CustomerDevicesError}" Foreground="#A3261A" TextWrapping="Wrap" />
+                                    <TextBlock IsVisible="{Binding ShowCustomerDevicesEmpty}" Text="No laptops are registered to this customer." Classes="muted" TextWrapping="Wrap" />
+                                    <ItemsControl ItemsSource="{Binding CustomerDevices}" AutomationProperties.Name="Customer laptops">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="api:CustomerDevice">
+                                                <Button Classes="link" Tag="{Binding DeviceId}" Click="OnDeviceLinkClick" HorizontalAlignment="Left">
+                                                    <TextBlock FontSize="19" TextDecorations="Underline" TextWrapping="Wrap">
+                                                        <Run Text="{Binding DeviceId}" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding DisplayName}" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding Status}" />
+                                                    </TextBlock>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="card" Padding="16,12,16,18" Margin="0,24,0,0">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="sectionTitle" Text="Support agreements" />
+                                    <TextBlock Text="Agreements and their PDFs are not available in the client yet." Classes="muted" FontSize="18" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
 </UserControl>
