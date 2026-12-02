@@ -49,6 +49,11 @@ Customer detail: `GET /api/v1/customers/{customer_id}` returns one customer or
 HTTP 404 when the ID is unknown. Both endpoints are documented in Swagger at
 `/docs`. Device detail: `GET /api/v1/devices/{device_id}` returns laptop fields
 and its customer ID and organisation name, or HTTP 404 when the ID is unknown.
+Customer devices: `GET /api/v1/customers/{customer_id}/devices` lists that
+customer's laptops ordered by device ID, or returns HTTP 404 when the customer
+is unknown. It supports `limit` (1–100, default 20) and `offset` (non-negative,
+default 0). The response includes the total number of matching devices before
+pagination is applied.
 
 ## Customer search
 
@@ -313,4 +318,29 @@ In Docker Compose, copy the pack into the backend container first:
 ```sh
 docker compose cp path/to/ember-island-company-brain backend:/tmp/pack
 docker compose exec backend python -m commands.import_agreements /tmp/pack
+### Devices
+
+Import customers first, then run:
+
+```sh
+python -m commands.import_devices path/to/laptops.csv
+```
+
+The file must be UTF-8 CSV with the headers `device_id`, `customer_id`,
+`manufacturer`, `model`, `serial_number`, `operating_system`, `site` and
+`status`. Status must be `active`, `in_repair` or `retired`. Rows are upserted
+by `device_id`: changed values update the matching device, and devices absent
+from the file are kept. Every row and customer reference is validated before
+writing; errors report the row and reason, and the whole import is rolled back.
+
+Tests: `tests/test_device_import.py` runs on SQLite with no setup.
+`tests/test_device_import_postgresql.py` checks PostgreSQL import, repeat import,
+and rollback in a temporary schema when
+`COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1` is set.
+
+In Docker Compose, copy the laptop file into the backend container first:
+
+```sh
+docker compose cp path/to/laptops.csv backend:/tmp/laptops.csv
+docker compose exec backend python -m commands.import_devices /tmp/laptops.csv
 ```
