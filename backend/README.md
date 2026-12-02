@@ -88,6 +88,43 @@ All remaining terms must match after stemming and stop-word removal.
 `alembic upgrade head` applies the GIN index in revision `0046_guide_search`.
 Set `COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1` to test it against PostgreSQL.
 
+## Support agreements
+
+`GET /api/v1/customers/{customer_id}/agreements` lists every agreement of a
+customer, including historical ones, ordered by `valid_from` (newest first) and
+then `agreement_id`. Each item has `agreement_id`, `customer_id`, `title`,
+`support_plan`, `valid_from`, `valid_until` and a relative `pdf_url`. Validity
+dates are inclusive. The list uses the standard `items`, `total`, `limit` (1–100,
+default 20) and `offset` (non-negative, default 0) envelope and reads only
+metadata, never PDF bytes. An existing customer without agreements returns an
+empty list; an unknown customer returns HTTP 404.
+
+`GET /api/v1/agreements/{agreement_id}/pdf` returns the stored PDF unchanged with
+`Content-Type: application/pdf` and an inline filename based on the agreement
+ID, or HTTP 404 for an unknown agreement. It does not need the original sample
+files. Revision `0040_agreement_customer_index` adds the
+`(customer_id, valid_from)` index used by the customer list.
+
+## Support tickets
+
+`GET /api/v1/customers/{customer_id}/tickets` lists a customer's tickets,
+including tickets without a laptop. `GET /api/v1/devices/{device_id}/tickets`
+lists only the tickets linked to that laptop. Both are ordered by `opened_at`
+(newest first), then `ticket_id`, use the standard `items`, `total`, `limit`
+(1–100, default 20) and `offset` (non-negative, default 0) envelope, and return
+`ticket_id`, `customer_id`, `device_id`, `opened_at`, `title` and `status`.
+An existing customer or device without tickets returns an empty list; an
+unknown one returns HTTP 404.
+
+`GET /api/v1/tickets/{ticket_id}` returns every field, adding `description` and
+`resolution`, or HTTP 404. `device_id` is null for tickets without a laptop and
+`resolution` is null for unresolved tickets. `opened_at` is an ISO 8601
+timestamp with an offset; PostgreSQL returns the stored instant in UTC, so
+`2026-11-20T17:30:00+02:00` is served as `2026-11-20T15:30:00Z`. Clients
+convert it to local time for display. Revision `0043_ticket_history_indexes`
+adds the `(customer_id, opened_at)` and `(device_id, opened_at)` indexes used by
+the history lists.
+
 Stop with `Ctrl+C`. Use `--reload` only during development.
 
 ## Running tests
@@ -188,6 +225,25 @@ Revision `0045_devices` adds `devices`, keyed by the supplied string
 `customer_id` references `customers.customer_id`. Device statuses are limited
 to `active`, `in_repair` and `retired`. Reverting the revision drops only the
 device registry.
+Revision `0038_support_agreements` adds `support_agreements`, keyed by the
+supplied string `agreement_id` from `agreement-index.csv`. Each agreement
+requires a customer (`customer_id` references `customers.customer_id`), a
+title, a support plan and a validity period; a customer can have several
+agreements. Validity dates are inclusive: an agreement applies on every day
+from `valid_from` through `valid_until`, and `valid_until` cannot be earlier
+than `valid_from`. The original PDF is stored unchanged in the required
+`pdf_content` column (PostgreSQL `BYTEA`), which rejects empty documents.
+The ORM defers loading it until it is accessed. Reverting the revision drops
+only the support agreement table.
+Revision `0041_support_tickets` adds `support_tickets`, keyed by the supplied
+string `ticket_id` from `support-tickets.json`. Each ticket requires a customer
+(`customer_id` references `customers.customer_id`), an `opened_at` timestamp,
+a title, a description and a status. `device_id` is optional and references
+`devices.device_id`; account or password tickets have none. `resolution` is
+null for unresolved tickets and otherwise cannot be blank. `opened_at` is
+timezone-aware (`timestamptz`): PostgreSQL stores the instant, so a source
+time such as `2026-11-20T17:30:00+02:00` keeps its meaning. Status strings are
+kept exactly as supplied. Reverting the revision drops only the ticket table.
 Migrations are manual and do not run during API startup.
 
 ## Import sample data
@@ -225,6 +281,43 @@ docker compose cp path/to/customers.csv backend:/tmp/customers.csv
 docker compose exec backend python -m commands.import_customers /tmp/customers.csv
 ```
 
+### Support agreements
+
+Import customers first. Then pass the sample pack root:
+
+```sh
+python -m commands.import_agreements path/to/ember-island-company-brain
+```
+
+The command reads `data/agreement-index.csv` from the pack root (use `--index`
+for another file relative to the root). The index must be UTF-8 CSV with the
+headers `agreement_id`, `customer_id`, `title`, `support_plan`, `valid_from`,
+`valid_until` and `pdf_path`. Dates use `YYYY-MM-DD`, end dates are inclusive,
+and `valid_until` cannot be earlier than `valid_from`. Each `pdf_path` must be
+relative to the pack root and stay inside it; the referenced file must be a PDF.
+
+The whole index and every PDF are validated before anything is written.
+Agreements are upserted by `agreement_id` with their original PDF bytes:
+new agreements are created, changed metadata or documents are updated, and
+agreements missing from the index are kept. An unknown customer, missing PDF
+or invalid row stops the import with its row number and reason, and nothing
+is saved.
+
+```text
+Agreement import complete: 4 created, 0 updated, 0 unchanged.
+Agreement import failed: row 5: PDF file not found: agreements/agr-003-2026.pdf. No changes were saved.
+```
+
+Tests: `tests/test_agreement_import.py` runs on SQLite with no setup.
+`tests/test_agreement_import_postgresql.py` checks stored `BYTEA` content,
+re-imports, changed PDFs and rollback on PostgreSQL in a temporary schema when
+`COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1` is set.
+
+In Docker Compose, copy the pack into the backend container first:
+
+```sh
+docker compose cp path/to/ember-island-company-brain backend:/tmp/pack
+docker compose exec backend python -m commands.import_agreements /tmp/pack
 ### Devices
 
 Import customers first, then run:
