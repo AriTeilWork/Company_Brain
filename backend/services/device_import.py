@@ -3,6 +3,7 @@
 import csv
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TextIO
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -24,7 +25,7 @@ DEVICE_STATUSES = frozenset({"active", "in_repair", "retired"})
 
 
 class DeviceImportError(Exception):
-    """Invalid laptop CSV input. ``row`` is the CSV line number, if known."""
+    """Invalid laptop CSV input. ``row`` is the record's first line, if known."""
 
     def __init__(self, reason: str, row: int | None = None) -> None:
         self.reason = reason
@@ -57,39 +58,39 @@ def read_device_csv(path: Path) -> list[DeviceRecord]:
     """Parse and validate the whole file before anything is written."""
     try:
         with path.open(encoding="utf-8-sig", newline="") as file:
-            reader = csv.DictReader(file, strict=True)
-            try:
-                headers = reader.fieldnames
-            except csv.Error as error:
-                raise DeviceImportError(f"invalid CSV: {error}", 1) from None
-            _validate_headers(headers)
-            reader.fieldnames = [header.strip() for header in headers]
-            return _read_records(reader)
+            return _read_records(file)
     except FileNotFoundError:
         raise DeviceImportError(f"file not found: {path}") from None
     except UnicodeDecodeError:
         raise DeviceImportError("file is not valid UTF-8") from None
 
 
-def _read_records(reader: csv.DictReader) -> list[DeviceRecord]:
+def _read_records(file: TextIO) -> list[DeviceRecord]:
+    reader = csv.reader(file, strict=True)
+    try:
+        headers = [header.strip() for header in next(reader, [])]
+    except csv.Error as error:
+        raise DeviceImportError(f"invalid CSV: {error}", 1) from None
+    _validate_headers(headers)
+
     records: list[DeviceRecord] = []
     seen_ids: dict[str, int] = {}
-    rows = iter(reader)
     while True:
+        line = reader.line_num + 1
         try:
-            row = next(rows)
+            row = next(reader)
         except StopIteration:
             return records
         except csv.Error as error:
-            line = reader.line_num + 1
             raise DeviceImportError(f"invalid CSV: {error}", line) from None
-        line = reader.line_num
-        if None in row:
+        if not row:
+            continue
+        if len(row) > len(headers):
             raise DeviceImportError("row has more values than headers", line)
 
-        values = {name: (row[name] or "").strip() for name in DEVICE_CSV_HEADERS}
-        for name, value in values.items():
-            if not value:
+        values = {name: value.strip() for name, value in zip(headers, row)}
+        for name in DEVICE_CSV_HEADERS:
+            if not values.get(name):
                 raise DeviceImportError(f"{name} is required", line)
         if values["status"] not in DEVICE_STATUSES:
             expected = ", ".join(sorted(DEVICE_STATUSES))
@@ -105,13 +106,12 @@ def _read_records(reader: csv.DictReader) -> list[DeviceRecord]:
         records.append(DeviceRecord(**values, row=line))
 
 
-def _validate_headers(headers: list[str] | None) -> None:
+def _validate_headers(headers: list[str]) -> None:
     if not headers:
         raise DeviceImportError("file is empty or has no header row", 1)
-    actual = [header.strip() for header in headers]
-    missing = [name for name in DEVICE_CSV_HEADERS if name not in actual]
-    unexpected = [name for name in actual if name not in DEVICE_CSV_HEADERS]
-    if missing or unexpected or len(actual) != len(set(actual)):
+    missing = [name for name in DEVICE_CSV_HEADERS if name not in headers]
+    unexpected = [name for name in headers if name not in DEVICE_CSV_HEADERS]
+    if missing or unexpected or len(headers) != len(set(headers)):
         raise DeviceImportError(
             f"expected headers {', '.join(DEVICE_CSV_HEADERS)}; "
             f"missing: {', '.join(missing) or '-'}; unexpected: {', '.join(unexpected) or '-'}",
