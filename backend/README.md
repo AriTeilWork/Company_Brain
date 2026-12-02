@@ -344,3 +344,43 @@ In Docker Compose, copy the laptop file into the backend container first:
 docker compose cp path/to/laptops.csv backend:/tmp/laptops.csv
 docker compose exec backend python -m commands.import_devices /tmp/laptops.csv
 ```
+
+### Support tickets
+
+Import customers and laptops first. Then pass the ticket JSON file or the
+sample pack root (which reads `data/support-tickets.json`):
+
+```sh
+python -m commands.import_tickets path/to/ember-island-company-brain
+```
+
+The file must be a UTF-8 JSON array of objects with exactly the fields
+`ticket_id`, `customer_id`, `device_id`, `opened_at`, `title`, `description`,
+`status` and `resolution`. `device_id` and `resolution` may be `null` (no laptop,
+or not resolved yet); other fields must be non-blank strings. `opened_at` must
+be an ISO 8601 timestamp with a UTC offset; it is stored as the same instant in
+UTC. A ticket with status `resolved` must have a resolution. Duplicate IDs are
+rejected.
+
+The customer must exist, and a given laptop must exist and belong to that same
+customer (`ticket_reference_error` in `services/ticket_import.py`). The whole
+file is validated before anything is written. Tickets are upserted by
+`ticket_id`, and tickets missing from the file are kept. An error reports the
+record position and ticket ID, and nothing is saved.
+
+```text
+Ticket import complete: 9 created, 0 updated, 0 unchanged.
+Ticket import failed: record 5 (HD-220): device LT-1042 belongs to CUST-002, not CUST-003. No changes were saved.
+```
+
+Tests: `tests/test_ticket_import.py` runs on SQLite with no setup.
+`tests/test_ticket_import_postgresql.py` checks stored instants, null values,
+re-import, invalid relationships and rollback on PostgreSQL in a temporary
+schema when `COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1` is set.
+
+In Docker Compose, copy the pack into the backend container first:
+
+```sh
+docker compose cp path/to/ember-island-company-brain backend:/tmp/pack
+docker compose exec backend python -m commands.import_tickets /tmp/pack
+```
