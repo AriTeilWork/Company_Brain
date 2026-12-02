@@ -384,6 +384,8 @@ In Docker Compose, copy the pack into the backend container first:
 ```sh
 docker compose cp path/to/ember-island-company-brain backend:/tmp/pack
 docker compose exec backend python -m commands.import_tickets /tmp/pack
+```
+
 ### Support guides
 
 ```sh
