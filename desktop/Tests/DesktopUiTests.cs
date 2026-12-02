@@ -107,6 +107,37 @@ public sealed class DesktopUiTests
     });
 
     [TestMethod]
+    public Task AgreementRowsShowPeriodsAndOpenTheirOwnPdf() => WithWindow(SampleRecords, (window, model) =>
+    {
+        var documents = Path.Combine(Path.GetTempPath(), "CompanyBrainTests", Guid.NewGuid().ToString("N"));
+        var opened = new List<FileInfo>();
+        model.DocumentStore = new AgreementDocumentStore(documents);
+        model.OpenFile = file =>
+        {
+            opened.Add(file);
+            return Task.FromResult(true);
+        };
+        try
+        {
+            model.OpenCustomerCommand.Execute("CUST-002");
+            PumpUntil(() => model.CustomerAgreements.Count == 2 && !model.IsCustomerAgreementsLoading);
+            Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>()
+                .Any(text => text.IsEffectivelyVisible && text.Text == "2026-01-01 – 2026-09-30"));
+
+            Click(window, Named<Button>(window, "Open PDF AGR-002-2026A"));
+            PumpUntil(() => opened.Count == 1 && !model.IsOpeningAgreementPdf);
+
+            StringAssert.Contains(File.ReadAllText(opened[0].FullName), "AGR-002-2026A");
+            Assert.IsNull(model.AgreementPdfError);
+        }
+        finally
+        {
+            if (Directory.Exists(documents))
+                Directory.Delete(documents, recursive: true);
+        }
+    });
+
+    [TestMethod]
     public Task CustomersViewShowsSearchPromptAndPaginationControls() => WithWindow((window, model) =>
     {
         Click(window, Named<Button>(window, "Customers"));
@@ -347,6 +378,11 @@ public sealed class DesktopUiTests
             "/api/v1/devices/LT-1043" => Json($$$"""{"device_id":"LT-1043",{{{device}}},"serial_number":"EI-SAMPLE-1043","status":"in_use","customer":{"customer_id":"CUST-002","organisation_name":"West Quay Accounting"}}"""),
             "/api/v1/customers/CUST-002" => Json("""{"customer_id":"CUST-002","organisation_name":"West Quay Accounting","support_email":"it@westquay.example","site":"Central Office"}"""),
             "/api/v1/customers/CUST-002/devices" => Json($$"""{"items":[{"device_id":"LT-1042",{{device}},"serial_number":"EI-SAMPLE-1042","status":"in_repair"},{"device_id":"LT-1043",{{device}},"serial_number":"EI-SAMPLE-1043","status":"in_use"}],"total":2,"limit":100,"offset":0}"""),
+            "/api/v1/customers/CUST-002/agreements" => Json("""{"items":[{"agreement_id":"AGR-002-2026B","customer_id":"CUST-002","title":"Premium IT support","support_plan":"Premium","valid_from":"2026-10-01","valid_until":"2027-09-30","pdf_url":"/api/v1/agreements/AGR-002-2026B/pdf"},{"agreement_id":"AGR-002-2026A","customer_id":"CUST-002","title":"Business IT support","support_plan":"Business","valid_from":"2026-01-01","valid_until":"2026-09-30","pdf_url":"/api/v1/agreements/AGR-002-2026A/pdf"}],"total":2,"limit":100,"offset":0}"""),
+            "/api/v1/agreements/AGR-002-2026A/pdf" => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(System.Text.Encoding.ASCII.GetBytes("%PDF-1.7\n% AGR-002-2026A\n%%EOF\n")),
+            },
             _ => new HttpResponseMessage(System.Net.HttpStatusCode.NotFound),
         };
     }

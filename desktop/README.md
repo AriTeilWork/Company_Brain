@@ -2,7 +2,7 @@
 
 Avalonia UI 12.2.0, .NET 11, C#, CommunityToolkit.Mvvm, and Markdig.
 The Guides, Customers and Devices screens read their data through the API.
-The Ask screen and the agreement/ticket actions are still placeholders.
+The Ask screen and ticket history are still placeholders.
 
 ## Build and run
 
@@ -53,8 +53,20 @@ for the selected customer. The Devices screen looks up one exact ID with
 `devices/{device_id}`; there is no global device search endpoint. The customer
 link on a device and the laptop links on a customer open the other record by
 its real ID. A failed or not-found lookup clears the previous record, and a late
-response never replaces a newer selection. Agreements and ticket history are
-shown as not available until their integrations are delivered.
+response never replaces a newer selection. Ticket history is shown as not
+available until its integration is delivered.
+
+The selected customer's support agreements come from
+`customers/{customer_id}/agreements?limit=100&offset=0` and show the ID, title,
+plan and inclusive validity dates. **Open PDF** downloads
+`agreements/{agreement_id}/pdf` for that row (`ApiClient.GetBytesAsync`), checks
+that it is a PDF, saves it under the temporary folder `CompanyBrain/agreements`
+with a sanitised name plus a random suffix, and opens it in the platform's default
+PDF viewer through the window launcher. Files older than one day are deleted
+before each download, and the rest when the app exits (a file still open in a
+viewer is removed on a later run). A download started for one customer never
+opens after switching to another. Download, save or viewer failures show an
+error with **Retry** and leave the customer screen usable.
 
 ## Tests
 

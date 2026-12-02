@@ -351,6 +351,9 @@ public partial class MainViewModel
         _customerCancellation = cancellation;
         IsCustomerDetailLoading = true;
         var escapedId = Uri.EscapeDataString(id);
+        // Agreements load next to the laptops, so a failure in one list does
+        // not hide the other.
+        Task? agreementsLoad = null;
 
         try
         {
@@ -361,6 +364,7 @@ public partial class MainViewModel
             CurrentCustomer = customer;
             SelectedCustomer = FindCustomer(customer.CustomerId);
             IsCustomerDetailLoading = false;
+            agreementsLoad = LoadCustomerAgreementsAsync(customer.CustomerId);
             IsCustomerDevicesLoading = true;
 
             var devices = await Api.GetAsync<ListResponse<CustomerDevice>>(
@@ -403,6 +407,9 @@ public partial class MainViewModel
 
             cancellation.Dispose();
         }
+
+        if (agreementsLoad is not null)
+            await agreementsLoad;
     }
 
     // Cancels the running customer request and clears everything shown about
@@ -422,6 +429,7 @@ public partial class MainViewModel
         IsCustomerDevicesLoading = false;
         OnPropertyChanged(nameof(CustomerDevicesLabel));
         OnPropertyChanged(nameof(ShowCustomerDevicesEmpty));
+        ClearCustomerAgreements();
     }
 
     private CustomerDetail? FindCustomer(string customerId)
