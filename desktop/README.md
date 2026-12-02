@@ -1,7 +1,8 @@
 # Company Brain desktop
 
-Avalonia UI 12.2.0, .NET 11, C# and CommunityToolkit.Mvvm.
-The screens use sample data; their API integrations are tracked in #48–51.
+Avalonia UI 12.2.0, .NET 11, C#, CommunityToolkit.Mvvm, and Markdig.
+The Guides screen searches and reads current published guides through the API.
+Other screens still include sample data and mockup behavior.
 
 ## Build and run
 
@@ -39,6 +40,12 @@ DTOs use snake_case JSON; lists use `ListResponse<T>`.
 
 `ApiException` exposes `Kind`, `StatusCode` and JSON `Detail`. Caller cancellation
 propagates as `OperationCanceledException`; timeout is 30 seconds.
+
+The Guides screen requests `guides?q=...&limit=...&offset=...` and
+`guides/{guide_id}`. Search results and detail responses come from the API's
+current published-guide endpoints. Markdown is rendered in the client; internal
+guide links stay in the reader, and only HTTPS external links are opened by the
+platform.
 
 ## Tests
 

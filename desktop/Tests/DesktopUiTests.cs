@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -100,6 +101,58 @@ public sealed class DesktopUiTests
     });
 
     [TestMethod]
+    public Task GuidesViewShowsSearchPromptAndPaginationControls() => WithWindow((window, model) =>
+    {
+        Click(window, Named<Button>(window, "Support guides"));
+
+        Assert.IsTrue(Named<TextBox>(window, "Search support guides").IsEffectivelyVisible);
+        Assert.IsTrue(Named<Button>(window, "Search guides").IsEffectivelyVisible);
+        Assert.IsFalse(Named<Button>(window, "Previous guide results page").IsEnabled);
+        Assert.IsFalse(Named<Button>(window, "Next guide results page").IsEnabled);
+        Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>()
+            .Any(text => text.IsEffectivelyVisible && text.Text == "Search by keyword to find a current support guide."));
+        Assert.AreEqual("loan", model.GuideQuery);
+    });
+
+    [TestMethod]
+    public Task MarkdownRendererFormatsListsAndOnlyCreatesSafeLinkControls() => _session.Dispatch(() =>
+    {
+        const string markdown = """
+            # Loan policy
+
+            Use **bold**, *italic*, [after-hours](/api/v1/guides/GUIDE-103#after-hours), and
+            [external](https://support.example.com).
+
+            - Checklist item
+
+            [local](file:///C:/private/guide.md)
+            """;
+
+        var rendered = GuideMarkdownRenderer.Render(markdown, _ => { });
+        var paragraph = rendered.Content.Children.OfType<TextBlock>()
+            .Single(text => text.Inlines?.OfType<Bold>().Any() == true);
+        var inlines = paragraph.Inlines
+            ?? throw new AssertFailedException("Expected inline paragraph content.");
+        var links = inlines.OfType<InlineUIContainer>()
+            .Select(container => container.Child)
+            .OfType<HyperlinkButton>()
+            .ToArray();
+
+        Assert.IsTrue(rendered.Headings.ContainsKey("loan-policy"));
+        Assert.IsTrue(inlines.OfType<Bold>().Any());
+        Assert.IsTrue(inlines.OfType<Italic>().Any());
+        Assert.AreEqual(2, links.Length);
+        Assert.AreEqual("/api/v1/guides/GUIDE-103#after-hours", links[0].Tag);
+        Assert.AreEqual("https://support.example.com", links[1].Tag);
+        Assert.IsTrue(rendered.Content.Children.OfType<StackPanel>()
+            .Any(list => list.Children.OfType<Grid>().Any()));
+        Assert.IsFalse(rendered.Content.Children.OfType<TextBlock>()
+            .SelectMany(text => text.Inlines?.OfType<InlineUIContainer>() ?? [])
+            .Any(container => container.Child is HyperlinkButton button
+                && Equals(button.Tag, "file:///C:/private/guide.md")));
+    }, CancellationToken.None);
+
+    [TestMethod]
     [DataRow("[1] Premium IT support agreement", "Customers")]
     [DataRow("[3] Loan device policy", "Guides")]
     public Task AskSourceLinksOpenTheRelatedScreen(string text, string section) => WithWindow((window, model) =>
@@ -117,8 +170,6 @@ public sealed class DesktopUiTests
     [DataRow("Devices", "Search", "Search is a placeholder")]
     [DataRow("Devices", "Tickets", "Ticket details are a placeholder")]
     [DataRow("Customers", "PDF", "document preview placeholder")]
-    [DataRow("Support guides", "Search", "Search is a placeholder")]
-    [DataRow("Support guides", "AfterHours", "guide preview placeholder")]
     [DataRow("Ask", "Ask", "sample answer")]
     public Task PlaceholderActionsShowADismissibleNotice(string screen, string action, string expected) => WithWindow((window, model) =>
     {

@@ -1,45 +1,100 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:CompanyBrain.Client.ViewModels" x:Class="CompanyBrain.Client.Views.GuidesView" x:DataType="vm:MainViewModel">
-    <Border Background="White" BorderBrush="#F0ECE8" BorderThickness="1" CornerRadius="8" Margin="12,28,12,28" Padding="14,10,14,12">
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:CompanyBrain.Client.ViewModels"
+             xmlns:api="using:CompanyBrain.Client.Api"
+             x:Class="CompanyBrain.Client.Views.GuidesView"
+             x:DataType="vm:MainViewModel">
+    <Border Background="White" BorderBrush="#F0ECE8" BorderThickness="1" CornerRadius="8"
+            Margin="12,28,12,28" Padding="14,10,14,12">
         <Grid RowDefinitions="Auto,20,Auto,30,*">
             <TextBlock Classes="pageTitle" Text="Support guides" />
-            <Grid Grid.Row="2" ColumnDefinitions="*,18,124,110">
+            <Grid Grid.Row="2" ColumnDefinitions="*,18,124">
                 <Border Classes="searchBox">
                     <Grid ColumnDefinitions="24,*">
-                        <Path Data="{StaticResource SearchIcon}" Stroke="#444F59" StrokeThickness="1.7" Width="22" Height="22" Stretch="Uniform" />
-                        <TextBox Grid.Column="1" Classes="searchInput" Text="{Binding GuideQuery}" PlaceholderText="Search support guides…" AutomationProperties.Name="Search support guides" />
+                        <Path Data="{StaticResource SearchIcon}" Stroke="#444F59" StrokeThickness="1.7"
+                              Width="22" Height="22" Stretch="Uniform" />
+                        <TextBox Grid.Column="1" Classes="searchInput" Text="{Binding GuideQuery}"
+                                 PlaceholderText="Search support guides…"
+                                 AutomationProperties.Name="Search support guides"
+                                 KeyDown="OnSearchKeyDown" />
                     </Grid>
                 </Border>
-                <Button Grid.Column="2" Content="Search" Command="{Binding PlaceholderCommand}" CommandParameter="Search" />
+                <Button Grid.Column="2" Content="Search" Command="{Binding SearchGuidesCommand}"
+                        AutomationProperties.Name="Search guides" />
             </Grid>
             <Grid Grid.Row="4" ColumnDefinitions="3*,16,7*">
                 <Border Classes="card" ClipToBounds="True">
-                    <Grid RowDefinitions="Auto,*">
+                    <Grid RowDefinitions="Auto,*,Auto">
                         <TextBlock Classes="sectionTitle" Text="Results" Margin="16,15,16,14" />
-                        <ListBox Grid.Row="1" Classes="results" SelectedIndex="0" AutomationProperties.Name="Guide results">
-                            <ListBoxItem>
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="Loan device policy" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                    <TextBlock Text="Published · v2.0" Classes="muted" FontSize="19" />
-                                </StackPanel>
-                            </ListBoxItem>
-                        </ListBox>
+                        <Grid Grid.Row="1">
+                            <ListBox Classes="results" ItemsSource="{Binding GuideResults}"
+                                     SelectedItem="{Binding SelectedGuide, Mode=TwoWay}"
+                                     IsVisible="{Binding HasGuideResults}"
+                                     AutomationProperties.Name="Guide results">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="api:GuideSummary">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Classes="muted" FontSize="15">
+                                                <Run Text="Published · v" />
+                                                <Run Text="{Binding Version}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock IsVisible="{Binding IsGuideSearchLoading}" Text="Searching guides…"
+                                       Classes="muted" Margin="18" TextWrapping="Wrap" />
+                            <TextBlock IsVisible="{Binding HasGuideSearchError}" Text="{Binding GuideSearchError}"
+                                       Foreground="#A3261A" Margin="18" TextWrapping="Wrap" />
+                            <TextBlock IsVisible="{Binding ShowGuideSearchEmpty}" Text="No matching guides found."
+                                       Classes="muted" Margin="18" TextWrapping="Wrap" />
+                            <TextBlock IsVisible="{Binding ShowGuideSearchPrompt}"
+                                       Text="Search by keyword to find a current support guide."
+                                       Classes="muted" Margin="18" TextWrapping="Wrap" />
+                        </Grid>
+                        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="12,8">
+                            <Button Content="Previous" Classes="dismiss"
+                                    Command="{Binding PreviousGuidePageCommand}"
+                                    IsEnabled="{Binding CanGoToPreviousGuidePage}"
+                                    AutomationProperties.Name="Previous guide results page" />
+                            <TextBlock Grid.Column="1" Text="{Binding GuidePageLabel}" Classes="muted"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       AutomationProperties.Name="Guide results page" />
+                            <Button Grid.Column="2" Content="Next" Classes="dismiss"
+                                    Command="{Binding NextGuidePageCommand}"
+                                    IsEnabled="{Binding CanGoToNextGuidePage}"
+                                    AutomationProperties.Name="Next guide results page" />
+                        </Grid>
                     </Grid>
                 </Border>
                 <Border Grid.Column="2" Classes="card" Padding="24,15,24,28">
-                    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
-                            <TextBlock Text="Loan device policy" Classes="detailTitle" TextWrapping="Wrap" />
-                            <TextBlock Text="Version 2.0" Classes="muted" Margin="0,6,0,32" />
-                            <TextBlock Text="Eligibility" Classes="sectionTitle" Margin="0,0,0,8" />
-                            <TextBlock Text="Check the current support agreement." TextWrapping="Wrap" LineHeight="30" />
-                            <TextBlock Text="Pickup" Classes="sectionTitle" Margin="0,30,0,8" />
-                            <TextBlock Text="Office B. Confirm availability before promising a pickup time." TextWrapping="Wrap" LineHeight="30" />
-                            <Button Classes="link" Command="{Binding PlaceholderCommand}" CommandParameter="AfterHours" Margin="0,30,0,0">
-                                <TextBlock Text="After-hours support" TextDecorations="Underline" />
-                            </Button>
+                    <Grid RowDefinitions="Auto,*">
+                        <StackPanel IsVisible="{Binding HasCurrentGuide}">
+                            <TextBlock Text="{Binding CurrentGuide.Title}" Classes="detailTitle"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Classes="muted" Margin="0,6,0,20">
+                                <Run Text="Version " />
+                                <Run Text="{Binding CurrentGuide.Version}" />
+                            </TextBlock>
                         </StackPanel>
-                    </ScrollViewer>
+                        <Grid Grid.Row="1">
+                            <ScrollViewer x:Name="MarkdownScrollViewer"
+                                          IsVisible="{Binding HasCurrentGuide}"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="MarkdownContent" Spacing="16" />
+                            </ScrollViewer>
+                            <TextBlock IsVisible="{Binding IsGuideDetailLoading}" Text="Loading guide…"
+                                       Classes="muted" TextWrapping="Wrap" />
+                            <TextBlock IsVisible="{Binding HasGuideDetailError}" Text="{Binding GuideDetailError}"
+                                       Foreground="#A3261A" TextWrapping="Wrap" />
+                            <TextBlock IsVisible="{Binding ShowGuideDetailEmpty}"
+                                       Text="Select a search result to read the guide."
+                                       Classes="muted" TextWrapping="Wrap" />
+                        </Grid>
+                    </Grid>
                 </Border>
             </Grid>
         </Grid>
