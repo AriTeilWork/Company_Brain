@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading;
@@ -70,28 +71,42 @@ public partial class MainViewModel
         _agreementsCancellation = cancellation;
         IsCustomerAgreementsLoading = true;
 
+        bool IsCurrent() =>
+            request == Interlocked.Read(ref _agreementsRequest) && !cancellation.IsCancellationRequested
+            && CurrentCustomer?.CustomerId == customerId;
+
         try
         {
-            var agreements = await Api.GetAsync<ListResponse<AgreementSummary>>(
-                $"customers/{Uri.EscapeDataString(customerId)}/agreements?limit={CustomerAgreementLimit}&offset=0",
-                cancellation.Token);
-            if (request != Interlocked.Read(ref _agreementsRequest) || cancellation.IsCancellationRequested
-                || CurrentCustomer?.CustomerId != customerId)
-                return;
-
-            foreach (var agreement in agreements.Items)
+            var path = $"customers/{Uri.EscapeDataString(customerId)}/agreements?limit={CustomerAgreementLimit}";
+            var agreements = new List<AgreementSummary>();
+            var offset = 0;
+            while (true)
             {
-                // Rows must belong to the customer on screen.
-                if (agreement.CustomerId == customerId)
-                    CustomerAgreements.Add(agreement);
+                var page = await Api.GetAsync<ListResponse<AgreementSummary>>($"{path}&offset={offset}", cancellation.Token);
+                if (!IsCurrent())
+                    return;
+
+                foreach (var agreement in page.Items)
+                {
+                    if (agreement.CustomerId == customerId)
+                        agreements.Add(agreement);
+                }
+
+                offset += page.Items.Count;
+                if (offset >= page.Total || page.Items.Count == 0)
+                    break;
             }
+
+            foreach (var agreement in agreements)
+                CustomerAgreements.Add(agreement);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
         }
-        catch (ApiException exception) when (request == Interlocked.Read(ref _agreementsRequest))
+        catch (ApiException exception)
         {
-            CustomerAgreementsError = GetRecordErrorMessage("agreement", exception);
+            if (IsCurrent())
+                CustomerAgreementsError = GetRecordErrorMessage("agreement", exception);
         }
         finally
         {
@@ -166,20 +181,19 @@ public partial class MainViewModel
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
         }
-        catch (ApiException exception) when (IsCurrent())
+        catch (Exception exception)
         {
-            FailAgreementPdf(agreement, exception.Kind == ApiErrorKind.NotFound
-                ? "the PDF was not found."
-                : GetRecordErrorMessage("agreement document", exception));
-        }
-        catch (Exception exception) when ((exception is IOException or UnauthorizedAccessException) && IsCurrent())
-        {
-            FailAgreementPdf(agreement, $"the PDF could not be saved: {exception.Message}");
-        }
-        catch (Exception exception) when (IsCurrent())
-        {
-            // The platform launcher failed; keep the customer screen usable.
-            FailAgreementPdf(agreement, $"the PDF viewer failed: {exception.Message}");
+            if (!IsCurrent())
+                return;
+
+            var reason = exception switch
+            {
+                ApiException { Kind: ApiErrorKind.NotFound } => "the PDF was not found.",
+                ApiException apiError => GetRecordErrorMessage("agreement document", apiError),
+                IOException or UnauthorizedAccessException => $"the PDF could not be saved: {exception.Message}",
+                _ => $"the PDF viewer failed: {exception.Message}",
+            };
+            FailAgreementPdf(agreement, reason);
         }
         finally
         {

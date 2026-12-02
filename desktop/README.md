@@ -56,9 +56,9 @@ its real ID. A failed or not-found lookup clears the previous record, and a late
 response never replaces a newer selection. Ticket history is shown as not
 available until its integration is delivered.
 
-The selected customer's support agreements come from
-`customers/{customer_id}/agreements?limit=100&offset=0` and show the ID, title,
-plan and inclusive validity dates. **Open PDF** downloads
+The client loads all pages of the selected customer's support agreements from
+`customers/{customer_id}/agreements` and shows the ID, title, plan and inclusive
+validity dates. **Open PDF** downloads
 `agreements/{agreement_id}/pdf` for that row (`ApiClient.GetBytesAsync`), checks
 that it is a PDF, saves it with a sanitised name plus a random suffix, and opens
 it in the platform's default PDF viewer through the window launcher. Files are

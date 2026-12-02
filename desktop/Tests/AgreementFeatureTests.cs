@@ -54,6 +54,52 @@ public sealed class AgreementFeatureTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task OlderAgreementOnTheSecondPageCanBeOpened(bool failSecondPage)
+    {
+        var pageSize = MainViewModel.CustomerAgreementLimit;
+        var total = pageSize + 1;
+        var firstPage = string.Join(",", Enumerable.Range(1, pageSize).Select(index =>
+            AgreementB.Replace("AGR-002-2026B", $"AGR-{index:D3}", StringComparison.Ordinal)));
+        var opened = new List<FileInfo>();
+        using var http = CreateHttp(request => request.RequestUri!.PathAndQuery switch
+        {
+            var path when path == $"/api/v1/customers/CUST-002/agreements?limit={pageSize}&offset=0" =>
+                Task.FromResult(Json(HttpStatusCode.OK,
+                    $$"""{"items":[{{firstPage}}],"total":{{total}},"limit":{{pageSize}},"offset":0}""")),
+            var path when path == $"/api/v1/customers/CUST-002/agreements?limit={pageSize}&offset={pageSize}" =>
+                Task.FromResult(failSecondPage
+                    ? Json(HttpStatusCode.InternalServerError, """{"detail":"boom"}""")
+                    : Json(HttpStatusCode.OK,
+                        $$"""{"items":[{{AgreementA}}],"total":{{total}},"limit":{{pageSize}},"offset":{{pageSize}}}""")),
+            _ => SampleApi(request),
+        });
+        var model = CreateModel(http, file =>
+        {
+            opened.Add(file);
+            return Task.FromResult(true);
+        });
+
+        await model.LoadCustomerAsync("CUST-002");
+        if (failSecondPage)
+        {
+            Assert.IsTrue(model.HasCustomerAgreementsError);
+            Assert.AreEqual(0, model.CustomerAgreements.Count);
+            Assert.AreEqual(4, model.CustomerDevices.Count);
+            failSecondPage = false;
+            await model.RetryCustomerAgreementsCommand.ExecuteAsync(null);
+        }
+
+        Assert.IsNull(model.CustomerAgreementsError);
+        Assert.AreEqual(total, model.CustomerAgreements.Count);
+        var older = model.CustomerAgreements[^1];
+        Assert.AreEqual("AGR-002-2026A", older.AgreementId);
+        await model.OpenAgreementPdfCommand.ExecuteAsync(older);
+        CollectionAssert.AreEqual(Pdf(older.AgreementId), File.ReadAllBytes(opened.Single().FullName));
+    }
+
+    [TestMethod]
     public async Task EachOpenPdfActionOpensItsOwnDocument()
     {
         var opened = new List<FileInfo>();
@@ -114,6 +160,30 @@ public sealed class AgreementFeatureTests
         Assert.IsNull(model.OpeningAgreementId);
         Assert.IsNull(model.AgreementPdfError);
         Assert.IsFalse(Directory.Exists(_documents) && Directory.EnumerateFiles(_documents, "*", SearchOption.AllDirectories).Any());
+    }
+
+    [TestMethod]
+    public async Task ViewerFailureAfterSwitchDoesNotEscapeTheCommand()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var viewer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var http = CreateHttp(SampleApi);
+        var model = CreateModel(http, _ =>
+        {
+            started.SetResult();
+            return viewer.Task;
+        });
+        await model.LoadCustomerAsync("CUST-002");
+
+        var opening = model.OpenAgreementPdfCommand.ExecuteAsync(model.CustomerAgreements[0]);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await model.LoadCustomerAsync("CUST-001");
+        viewer.SetException(new InvalidOperationException("no launcher"));
+        await opening;
+
+        Assert.AreEqual("CUST-001", model.CurrentCustomer!.CustomerId);
+        Assert.IsNull(model.AgreementPdfError);
+        Assert.IsFalse(model.IsOpeningAgreementPdf);
     }
 
     [TestMethod]
