@@ -6,6 +6,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from database.base import Base
 
 
+_WHITESPACE = " \t\r\n"
+
+
 class SupportTicket(Base):
     """A support ticket for a customer, optionally linked to one of its laptops.
 
@@ -17,13 +20,13 @@ class SupportTicket(Base):
 
     __tablename__ = "support_tickets"
     __table_args__ = (
-        CheckConstraint("trim(ticket_id) <> ''", name="ck_support_tickets_ticket_id_not_blank"),
-        CheckConstraint("trim(customer_id) <> ''", name="ck_support_tickets_customer_id_not_blank"),
-        CheckConstraint("trim(title) <> ''", name="ck_support_tickets_title_not_blank"),
-        CheckConstraint("trim(description) <> ''", name="ck_support_tickets_description_not_blank"),
-        CheckConstraint("trim(status) <> ''", name="ck_support_tickets_status_not_blank"),
+        CheckConstraint(f"trim(ticket_id, '{_WHITESPACE}') <> ''", name="ck_support_tickets_ticket_id_not_blank"),
+        CheckConstraint(f"trim(customer_id, '{_WHITESPACE}') <> ''", name="ck_support_tickets_customer_id_not_blank"),
+        CheckConstraint(f"trim(title, '{_WHITESPACE}') <> ''", name="ck_support_tickets_title_not_blank"),
+        CheckConstraint(f"trim(description, '{_WHITESPACE}') <> ''", name="ck_support_tickets_description_not_blank"),
+        CheckConstraint(f"trim(status, '{_WHITESPACE}') <> ''", name="ck_support_tickets_status_not_blank"),
         CheckConstraint(
-            "resolution IS NULL OR trim(resolution) <> ''",
+            f"resolution IS NULL OR trim(resolution, '{_WHITESPACE}') <> ''",
             name="ck_support_tickets_resolution_not_blank",
         ),
         # Customer and device ticket histories filter by parent and sort by opened_at.

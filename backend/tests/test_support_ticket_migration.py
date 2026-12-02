@@ -151,16 +151,31 @@ def verify_migration(engine: Engine) -> None:
         insert_fails(engine, ROWS[0])  # duplicate ticket_id
         insert_fails(engine, VALID | {"customer_id": "UNKNOWN"})
         insert_fails(engine, VALID | {"device_id": "LT-UNKNOWN"})
+        whitespace_values = ("", "   ", "\t", "\r\n", " \t\r\n ")
         for field in REQUIRED:
             insert_fails(engine, VALID | {field: None})
             if isinstance(VALID[field], str):
-                insert_fails(engine, VALID | {field: ""})
-                insert_fails(engine, VALID | {field: "   "})
-        insert_fails(engine, VALID | {"resolution": "  "})
+                for value in whitespace_values:
+                    insert_fails(engine, VALID | {field: value})
+        for value in whitespace_values:
+            insert_fails(engine, VALID | {"resolution": value})
 
-        # Source statuses are kept as supplied, not limited to a fixed list.
-        with engine.begin() as connection:
-            connection.execute(SupportTicket.__table__.insert().values(VALID | {"status": "waiting_for_customer"}))
+        # Preserve source statuses and formatting in nonblank text.
+        description = " First line.\r\nSecond line.\t"
+        resolution = "\tReplaced the dock.\n"
+        formatted_ticket = VALID | {
+            "status": "waiting_for_customer",
+            "description": description,
+            "resolution": resolution,
+        }
+        with Session(engine) as session, session.begin():
+            session.add(SupportTicket(**formatted_ticket))
+        with Session(engine) as session:
+            stored_ticket = session.get(SupportTicket, VALID["ticket_id"])
+            assert stored_ticket is not None
+            assert (stored_ticket.status, stored_ticket.description, stored_ticket.resolution) == (
+                "waiting_for_customer", description, resolution,
+            )
 
         command.downgrade(config, PREVIOUS_REVISION)
         assert set(inspect(engine).get_table_names()) == existing_tables

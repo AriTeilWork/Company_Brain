@@ -8,6 +8,8 @@ down_revision: str | None = "0040_agreement_customer_index"
 branch_labels: str | None = None
 depends_on: str | None = None
 
+_WHITESPACE = " \t\r\n"
+
 
 def upgrade() -> None:
     op.create_table(
@@ -31,13 +33,13 @@ def upgrade() -> None:
             ["devices.device_id"],
             name="fk_support_tickets_device_id_devices",
         ),
-        sa.CheckConstraint("trim(ticket_id) <> ''", name="ck_support_tickets_ticket_id_not_blank"),
-        sa.CheckConstraint("trim(customer_id) <> ''", name="ck_support_tickets_customer_id_not_blank"),
-        sa.CheckConstraint("trim(title) <> ''", name="ck_support_tickets_title_not_blank"),
-        sa.CheckConstraint("trim(description) <> ''", name="ck_support_tickets_description_not_blank"),
-        sa.CheckConstraint("trim(status) <> ''", name="ck_support_tickets_status_not_blank"),
+        sa.CheckConstraint(f"trim(ticket_id, '{_WHITESPACE}') <> ''", name="ck_support_tickets_ticket_id_not_blank"),
+        sa.CheckConstraint(f"trim(customer_id, '{_WHITESPACE}') <> ''", name="ck_support_tickets_customer_id_not_blank"),
+        sa.CheckConstraint(f"trim(title, '{_WHITESPACE}') <> ''", name="ck_support_tickets_title_not_blank"),
+        sa.CheckConstraint(f"trim(description, '{_WHITESPACE}') <> ''", name="ck_support_tickets_description_not_blank"),
+        sa.CheckConstraint(f"trim(status, '{_WHITESPACE}') <> ''", name="ck_support_tickets_status_not_blank"),
         sa.CheckConstraint(
-            "resolution IS NULL OR trim(resolution) <> ''",
+            f"resolution IS NULL OR trim(resolution, '{_WHITESPACE}') <> ''",
             name="ck_support_tickets_resolution_not_blank",
         ),
     )
