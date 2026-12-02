@@ -20,7 +20,7 @@ revisions are upserted by (guide_id, version) in the caller's transaction.
 import posixpath
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -78,11 +78,19 @@ def read_guides(guides_dir: Path) -> list[GuideRecord]:
     """Parse and validate every ``.md`` file under ``guides_dir``."""
     if not guides_dir.is_dir():
         raise GuideImportError(f"directory not found: {guides_dir}")
+    root = guides_dir.resolve()
     files = sorted(p for p in guides_dir.rglob("*.md") if p.is_file())
     if not files:
         raise GuideImportError(f"no .md files found in {guides_dir}")
 
-    records = [_read_guide(file, file.relative_to(guides_dir).as_posix()) for file in files]
+    records = []
+    for file in files:
+        source = file.relative_to(guides_dir).as_posix()
+        # resolve() follows symlinks, so a link to a file outside the guides
+        # directory is rejected instead of being imported.
+        if not file.resolve().is_relative_to(root):
+            raise GuideImportError("file links outside the guides directory", source)
+        records.append(_read_guide(file, source))
     _reject_duplicates(records)
     return records
 
@@ -92,6 +100,8 @@ def _read_guide(file: Path, source: str) -> GuideRecord:
         text = file.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
         raise GuideImportError("file is not valid UTF-8", source) from None
+    except OSError as error:
+        raise GuideImportError(f"file could not be read: {error.strerror or error}", source) from None
     text = text.replace("\r\n", "\n")
 
     match = _FRONT_MATTER.match(text)
@@ -149,13 +159,19 @@ def _optional_date(meta: dict, key: str, source: str) -> date | None:
     value = meta.get(key)
     if value is None:
         return None
-    if isinstance(value, date):
+    # YAML turns 2026-11-16 into a date but 2026-11-16 10:00 into a datetime,
+    # which is a subclass of date. Only plain dates are valid.
+    if isinstance(value, date) and not isinstance(value, datetime):
         return value
     if isinstance(value, str):
+        text = value.strip()
         try:
-            return date.fromisoformat(value.strip())
+            parsed = date.fromisoformat(text)
         except ValueError:
-            pass
+            parsed = None
+        # fromisoformat also accepts forms such as 20261116 and 2026-W47-1.
+        if parsed is not None and parsed.isoformat() == text:
+            return parsed
     raise GuideImportError(f"{key} must be a date in YYYY-MM-DD format", source)
 
 

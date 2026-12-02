@@ -280,8 +280,12 @@ is kept in `source_path`, so the guide API resolves links to guide IDs without
 the original files. Revisions are upserted by `id` + `version`; revisions not in
 the directory are kept, so a later version is added next to the earlier ones.
 
-The whole directory is validated first. Invalid or missing metadata, a
-duplicate `id` + `version`, or two published revisions of one guide starting on
+Dates must be plain `YYYY-MM-DD` values; a YAML timestamp such as
+`2026-11-16 09:00` is rejected. A symlinked guide must point to a file inside
+the guides directory.
+
+The whole directory is validated first. Invalid or missing metadata, an
+unreadable file, a duplicate `id` + `version`, or two published revisions of one guide starting on
 the same day stop the import, name the file, and save nothing. A relative link
 to a `.md` file that matches no guide is printed as a warning and does not stop
 the import.

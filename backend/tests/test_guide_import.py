@@ -133,6 +133,11 @@ def test_windows_line_endings_are_accepted(factory, guides):
         (VALID.replace('version: "1.0"', "version: 1.0"), "version must be text"),
         (VALID.replace("status: published", "status: live"), "status must be one of"),
         (VALID.replace("effective_from: 2026-10-01", "effective_from: 1.10.2026"), "effective_from must be a date"),
+        (VALID.replace("effective_from: 2026-10-01", "effective_from: 2026-10-01 09:00:00"), "effective_from must be a date"),
+        (VALID.replace("effective_from: 2026-10-01", "effective_from: 2026-10-01T09:00:00+02:00"), "effective_from must be a date"),
+        (VALID.replace("effective_from: 2026-10-01", "effective_from: '20261001'"), "effective_from must be a date"),
+        (VALID.replace("effective_from: 2026-10-01", "effective_from: '2026-W40-4'"), "effective_from must be a date"),
+        (VALID + "\neffective_until: 2026-12-31 23:59", "effective_until must be a date"),
         (VALID.replace("\neffective_from: 2026-10-01", ""), "a published guide needs effective_from"),
         (VALID + "\neffective_until: 2026-09-01", "effective_until is before effective_from"),
         (VALID + "\ntitle: [unclosed", "invalid front matter"),
@@ -175,6 +180,63 @@ def test_non_utf8_file_is_rejected(factory, guides):
     with pytest.raises(GuideImportError) as error:
         run_import(factory, guides)
     assert (error.value.source, error.value.reason) == ("current/zz-latin1.md", "file is not valid UTF-8")
+
+
+def test_quoted_plain_date_is_accepted(factory, guides):
+    write_guide(guides, "current/zz-quoted.md", VALID.replace("effective_from: 2026-10-01", "effective_from: '2026-10-01'"))
+
+    run_import(factory, guides)
+
+    assert ("GUIDE-900", "1.0", "published", date(2026, 10, 1), "current/zz-quoted.md") in revisions(factory)
+
+
+def test_symlink_to_a_file_outside_the_guides_directory_is_rejected(factory, guides, tmp_path):
+    outside = write_guide(tmp_path, "outside.md", VALID)
+    link = guides / "current" / "zz-link.md"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pytest.skip("creating symlinks needs extra privileges on this system")
+
+    with pytest.raises(GuideImportError) as error:
+        run_import(factory, guides)
+
+    assert (error.value.source, error.value.reason) == (
+        "current/zz-link.md", "file links outside the guides directory"
+    )
+    assert revisions(factory) == []
+
+
+def test_symlink_inside_the_guides_directory_is_allowed(factory, guides):
+    # The target is not a .md file, so only the link itself is imported.
+    target = write_guide(guides, "shared/guide-900.txt", VALID)
+    try:
+        (guides / "current" / "zz-link.md").symlink_to(target)
+    except OSError:
+        pytest.skip("creating symlinks needs extra privileges on this system")
+
+    result = run_import(factory, guides)
+
+    assert result.created == 9
+    assert ("GUIDE-900", "1.0", "published", date(2026, 10, 1), "current/zz-link.md") in revisions(factory)
+
+
+def test_unreadable_file_is_reported_cleanly(factory, guides, monkeypatch):
+    broken = guides / "current" / "loan-device-policy-v2.md"
+    original = Path.read_text
+
+    def read_text(self, *args, **kwargs):
+        if self == broken:
+            raise PermissionError(13, "Permission denied")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+
+    with pytest.raises(GuideImportError) as error:
+        run_import(factory, guides)
+    assert (error.value.source, error.value.reason) == (
+        "current/loan-device-policy-v2.md", "file could not be read: Permission denied"
+    )
 
 
 def test_duplicate_revision_in_directory_is_rejected(factory, guides):
