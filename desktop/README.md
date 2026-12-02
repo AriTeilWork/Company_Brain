@@ -55,10 +55,11 @@ link on a device and the laptop links on a customer open the other record by
 its real ID. A failed or not-found lookup clears the previous record, and a late
 response never replaces a newer selection.
 
-Customer and device views load their ticket history from `customers/{customer_id}/tickets` and
-`devices/{device_id}/tickets`; selecting a ticket loads
-`tickets/{ticket_id}`. Ticket timestamps are displayed in UTC, and a missing
-device or resolution is shown as “No associated laptop” or “Unresolved”.
+Customer and device views keep their ticket histories separate and load all
+pages from `customers/{customer_id}/tickets` and `devices/{device_id}/tickets`.
+Selecting a ticket loads `tickets/{ticket_id}` and scrolls to the details.
+Ticket timestamps are displayed in UTC, and a missing device or resolution is
+shown as “No associated laptop” or “Unresolved”.
 
 The client loads all pages of the selected customer's support agreements from
 `customers/{customer_id}/agreements` and shows the ID, title, plan and inclusive

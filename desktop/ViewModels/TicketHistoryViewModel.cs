@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,14 +9,14 @@ using CompanyBrain.Client.Api;
 
 namespace CompanyBrain.Client.ViewModels;
 
-public partial class MainViewModel
+public sealed partial class TicketHistoryViewModel(ApiClient? api) : ViewModelBase
 {
     public const int TicketHistoryLimit = 100;
 
     public ObservableCollection<TicketSummary> TicketResults { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasTicketResults), nameof(ShowTicketHistoryEmpty))]
+    [NotifyPropertyChangedFor(nameof(ShowTicketHistoryEmpty))]
     public partial bool IsTicketHistoryLoading { get; set; }
 
     [ObservableProperty]
@@ -41,7 +42,6 @@ public partial class MainViewModel
     [NotifyPropertyChangedFor(nameof(HasTicketDetailError), nameof(ShowTicketDetailPrompt))]
     public partial string? TicketDetailError { get; set; }
 
-    public bool HasTicketResults => TicketResults.Count > 0;
     public bool HasTicketHistoryError => TicketHistoryError is not null;
     public bool ShowTicketHistoryEmpty =>
         !IsTicketHistoryLoading && TicketHistoryError is null && TicketResults.Count == 0;
@@ -59,30 +59,28 @@ public partial class MainViewModel
     private long _ticketDetailRequest;
     private CancellationTokenSource? _ticketDetailCancellation;
 
-    private void ClearTicketState()
+    internal void Clear()
     {
-        CancelRequest(ref _ticketHistoryCancellation);
         Interlocked.Increment(ref _ticketHistoryRequest);
-        CancelRequest(ref _ticketDetailCancellation);
+        MainViewModel.CancelRequest(ref _ticketHistoryCancellation);
         Interlocked.Increment(ref _ticketDetailRequest);
+        MainViewModel.CancelRequest(ref _ticketDetailCancellation);
 
         TicketResults.Clear();
+        TicketHistoryTitle = "Ticket history";
         TicketHistoryTotal = 0;
         TicketHistoryError = null;
         IsTicketHistoryLoading = false;
         CurrentTicket = null;
         TicketDetailError = null;
         IsTicketDetailLoading = false;
-        OnPropertyChanged(nameof(HasTicketResults));
-        OnPropertyChanged(nameof(TicketHistoryCountLabel));
         OnPropertyChanged(nameof(ShowTicketHistoryEmpty));
-        OnPropertyChanged(nameof(ShowTicketDetailPrompt));
     }
 
-    private async Task LoadTicketHistoryAsync(string path, string title)
+    internal async Task LoadAsync(string path, string title)
     {
-        CancelRequest(ref _ticketHistoryCancellation);
         var request = Interlocked.Increment(ref _ticketHistoryRequest);
+        MainViewModel.CancelRequest(ref _ticketHistoryCancellation);
         var cancellation = new CancellationTokenSource();
         _ticketHistoryCancellation = cancellation;
 
@@ -91,10 +89,8 @@ public partial class MainViewModel
         TicketHistoryTotal = 0;
         TicketHistoryError = null;
         IsTicketHistoryLoading = true;
-        OnPropertyChanged(nameof(HasTicketResults));
-        OnPropertyChanged(nameof(TicketHistoryCountLabel));
 
-        if (Api is null)
+        if (api is null)
         {
             TicketHistoryError = "The ticket API is not configured.";
             IsTicketHistoryLoading = false;
@@ -105,26 +101,36 @@ public partial class MainViewModel
 
         try
         {
-            var response = await Api.GetAsync<TicketListResponse>(
-                $"{path}?limit={TicketHistoryLimit}&offset=0",
-                cancellation.Token);
-            if (request != Interlocked.Read(ref _ticketHistoryRequest) || cancellation.IsCancellationRequested)
-                return;
+            var tickets = new List<TicketSummary>();
+            var offset = 0;
+            while (true)
+            {
+                var page = await api.GetAsync<ListResponse<TicketSummary>>(
+                    $"{path}?limit={TicketHistoryLimit}&offset={offset}", cancellation.Token);
+                if (request != Interlocked.Read(ref _ticketHistoryRequest) || cancellation.IsCancellationRequested)
+                    return;
 
-            foreach (var ticket in response.Items)
+                tickets.AddRange(page.Items);
+                offset += page.Items.Count;
+                if (offset >= page.Total || page.Items.Count == 0)
+                    break;
+            }
+
+            foreach (var ticket in tickets)
                 TicketResults.Add(ticket);
-            TicketHistoryTotal = response.Total;
-            OnPropertyChanged(nameof(HasTicketResults));
-            OnPropertyChanged(nameof(TicketHistoryCountLabel));
+            TicketHistoryTotal = tickets.Count;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
         }
-        catch (ApiException exception) when (request == Interlocked.Read(ref _ticketHistoryRequest))
+        catch (ApiException exception)
         {
-            TicketHistoryError = exception.Kind == ApiErrorKind.NotFound
-                ? "Ticket history is no longer available for this record."
-                : GetRecordErrorMessage("ticket", exception);
+            if (request == Interlocked.Read(ref _ticketHistoryRequest))
+            {
+                TicketHistoryError = exception.Kind == ApiErrorKind.NotFound
+                    ? "Ticket history is no longer available for this record."
+                    : MainViewModel.GetRecordErrorMessage("ticket", exception);
+            }
         }
         finally
         {
@@ -144,14 +150,14 @@ public partial class MainViewModel
         if (string.IsNullOrWhiteSpace(ticketId))
             return;
 
-        CancelRequest(ref _ticketDetailCancellation);
         var request = Interlocked.Increment(ref _ticketDetailRequest);
+        MainViewModel.CancelRequest(ref _ticketDetailCancellation);
         var id = ticketId.Trim();
         CurrentTicket = null;
         TicketDetailError = null;
         IsTicketDetailLoading = true;
 
-        if (Api is null)
+        if (api is null)
         {
             TicketDetailError = "The ticket API is not configured.";
             IsTicketDetailLoading = false;
@@ -162,7 +168,7 @@ public partial class MainViewModel
         _ticketDetailCancellation = cancellation;
         try
         {
-            var ticket = await Api.GetAsync<TicketDetail>(
+            var ticket = await api.GetAsync<TicketDetail>(
                 $"tickets/{Uri.EscapeDataString(id)}",
                 cancellation.Token);
             if (request != Interlocked.Read(ref _ticketDetailRequest) || cancellation.IsCancellationRequested)
@@ -173,11 +179,14 @@ public partial class MainViewModel
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
         }
-        catch (ApiException exception) when (request == Interlocked.Read(ref _ticketDetailRequest))
+        catch (ApiException exception)
         {
-            TicketDetailError = exception.Kind == ApiErrorKind.NotFound
-                ? $"Ticket {id} was not found."
-                : GetRecordErrorMessage("ticket", exception);
+            if (request == Interlocked.Read(ref _ticketDetailRequest))
+            {
+                TicketDetailError = exception.Kind == ApiErrorKind.NotFound
+                    ? $"Ticket {id} was not found."
+                    : MainViewModel.GetRecordErrorMessage("ticket", exception);
+            }
         }
         finally
         {

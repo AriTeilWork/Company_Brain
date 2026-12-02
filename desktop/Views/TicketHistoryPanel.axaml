@@ -3,7 +3,7 @@
              xmlns:vm="using:CompanyBrain.Client.ViewModels"
              xmlns:api="using:CompanyBrain.Client.Api"
              x:Class="CompanyBrain.Client.Views.TicketHistoryPanel"
-             x:DataType="vm:MainViewModel">
+             x:DataType="vm:TicketHistoryViewModel">
     <Border Classes="card" Padding="16,12,16,18" Margin="0,24,0,0">
         <StackPanel Spacing="12">
             <Grid ColumnDefinitions="*,Auto">
@@ -40,12 +40,12 @@
             <Border IsVisible="{Binding IsTicketDetailLoading}" Classes="card" Padding="12">
                 <TextBlock Text="Loading ticket…" Classes="muted" />
             </Border>
-            <TextBlock IsVisible="{Binding HasTicketDetailError}" Text="{Binding TicketDetailError}"
+            <TextBlock x:Name="TicketDetailFailure" IsVisible="{Binding HasTicketDetailError}" Text="{Binding TicketDetailError}"
                        Foreground="#A3261A" TextWrapping="Wrap" />
             <TextBlock IsVisible="{Binding ShowTicketDetailPrompt}"
                        Text="Select a ticket to read its details."
                        Classes="muted" TextWrapping="Wrap" />
-            <Border IsVisible="{Binding HasCurrentTicket}" Classes="card" Padding="14">
+            <Border x:Name="TicketDetailCard" IsVisible="{Binding HasCurrentTicket}" Classes="card" Padding="14">
                 <StackPanel Spacing="10">
                     <TextBlock Text="{Binding CurrentTicket.Title}" FontSize="20" FontWeight="SemiBold"
                                TextWrapping="Wrap" />

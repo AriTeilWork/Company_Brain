@@ -87,7 +87,7 @@
                                     </ItemsControl>
                                 </StackPanel>
                             </Border>
-                            <views:TicketHistoryPanel />
+                            <views:TicketHistoryPanel DataContext="{Binding CustomerTickets}" />
                             <Border Classes="card" Padding="16,12,16,18" Margin="0,24,0,0">
                                 <StackPanel Spacing="12">
                                     <TextBlock Classes="sectionTitle" Text="Support agreements" />

@@ -61,7 +61,7 @@
                                     <Border Classes="tableRow"><Grid ColumnDefinitions="2*,3*"><TextBlock Classes="tableLabel" Text="Status" /><TextBlock Grid.Column="1" Text="{Binding CurrentDevice.Status}" FontSize="19" /></Grid></Border>
                                 </StackPanel>
                             </Border>
-                            <views:TicketHistoryPanel />
+                            <views:TicketHistoryPanel DataContext="{Binding DeviceTickets}" />
                             <Border Classes="card" Padding="12,10,12,26" Margin="0,24,0,0">
                                 <StackPanel Spacing="18">
                                     <TextBlock Classes="sectionTitle" Text="Related actions" />

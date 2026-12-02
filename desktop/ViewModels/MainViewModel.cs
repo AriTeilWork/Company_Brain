@@ -11,6 +11,8 @@ namespace CompanyBrain.Client.ViewModels;
 public partial class MainViewModel : ViewModelBase
 {
     public ApiClient? Api { get; }
+    public TicketHistoryViewModel CustomerTickets { get; }
+    public TicketHistoryViewModel DeviceTickets { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDevices), nameof(IsCustomers), nameof(IsGuides), nameof(IsAsk))]
@@ -103,11 +105,16 @@ public partial class MainViewModel : ViewModelBase
     private long _guideDetailRequest;
     private CancellationTokenSource? _guideDetailCancellation;
 
-    public MainViewModel()
+    public MainViewModel() : this(null)
     {
     }
 
-    public MainViewModel(ApiClient api) : this() => Api = api;
+    public MainViewModel(ApiClient? api)
+    {
+        Api = api;
+        CustomerTickets = new TicketHistoryViewModel(api);
+        DeviceTickets = new TicketHistoryViewModel(api);
+    }
 
     partial void OnSelectedGuideChanged(GuideSummary? value)
     {

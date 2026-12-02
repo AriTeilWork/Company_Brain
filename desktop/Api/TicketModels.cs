@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 
 namespace CompanyBrain.Client.Api;
@@ -15,12 +14,6 @@ public sealed record TicketSummary(
     public string OpenedAtUtcDisplay =>
         OpenedAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
 }
-
-public sealed record TicketListResponse(
-    IReadOnlyList<TicketSummary> Items,
-    int Total,
-    int Limit,
-    int Offset);
 
 public sealed record TicketDetail(
     string TicketId,
