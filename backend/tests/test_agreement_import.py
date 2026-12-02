@@ -1,8 +1,10 @@
 from collections.abc import Iterator
 from datetime import date
+from io import BytesIO
 from pathlib import Path
 
 import pytest
+from pypdf import PdfWriter
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -24,8 +26,13 @@ PDF_NAMES = ("agr-001-2026.pdf", "agr-002-2026a.pdf", "agr-002-2026b.pdf", "agr-
 
 
 def pdf_bytes(name: str) -> bytes:
-    # Includes every byte value, CR/LF and NUL, so any text handling would alter it.
-    return b"%PDF-1.4\n" + name.encode() + b"\n" + bytes(range(256)) + b"\r\n%%EOF\n"
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    writer.add_metadata({"/Title": name})
+    writer.add_attachment("data.bin", bytes(range(256)))
+    with BytesIO() as stream:
+        writer.write(stream)
+        return stream.getvalue()
 
 
 @pytest.fixture
@@ -117,7 +124,7 @@ def test_reimport_creates_no_duplicates(session_factory, pack):
 def test_changed_pdf_content_updates_only_that_agreement(session_factory, pack):
     run_import(session_factory, pack)
     before = stored(session_factory)
-    changed = pdf_bytes("agr-002-2026a.pdf") + b"% revised\n"
+    changed = pdf_bytes("agr-002-2026a.pdf revised")
     (pack / "agreements" / "agr-002-2026a.pdf").write_bytes(changed)
 
     result = run_import(session_factory, pack)
@@ -151,13 +158,14 @@ def test_agreements_missing_from_index_are_preserved(session_factory, pack):
         ("AGR-X,CUST-001,,Plan,2026-01-01,2026-12-31,agreements/agr-001-2026.pdf", "title is required"),
         ("AGR-X,CUST-001,Title,Plan,2026-02-30,2026-12-31,agreements/agr-001-2026.pdf", "valid_from must be a date"),
         ("AGR-X,CUST-001,Title,Plan,20260101,2026-12-31,agreements/agr-001-2026.pdf", "valid_from must be a date"),
+        ("AGR-X,CUST-001,Title,Plan,2026-W01-1,2026-12-31,agreements/agr-001-2026.pdf", "valid_from must be a date"),
         ("AGR-X,CUST-001,Title,Plan,2026-12-31,2026-01-01,agreements/agr-001-2026.pdf", "valid_until is earlier"),
         ("AGR-001-2026,CUST-001,Title,Plan,2026-01-01,2026-12-31,agreements/agr-001-2026.pdf", "duplicate agreement_id AGR-001-2026 (first seen on row 2)"),
         ("AGR-X,CUST-001,Title,Plan,2026-01-01,2026-12-31,agreements/agr-001-2026.pdf,extra", "more values than headers"),
     ],
     ids=[
         "unknown-customer", "missing-pdf", "path-traversal", "absolute-path", "not-a-pdf",
-        "missing-title", "impossible-date", "non-iso-date", "reversed-dates", "duplicate-id", "extra-value",
+        "missing-title", "impossible-date", "non-iso-date", "week-date", "reversed-dates", "duplicate-id", "extra-value",
     ],
 )
 def test_invalid_row_reports_row_and_leaves_database_unchanged(session_factory, pack, row, reason):
@@ -172,6 +180,37 @@ def test_invalid_row_reports_row_and_leaves_database_unchanged(session_factory, 
 
     assert error.value.row == 3
     assert reason in str(error.value)
+    assert stored(session_factory) == before
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["Title", '"Title\ncontinued"'],
+    ids=["single-line", "multiline"],
+)
+def test_invalid_record_after_blank_line_reports_starting_line(session_factory, pack, title):
+    run_import(session_factory, pack)
+    before = stored(session_factory)
+    first = INDEX.splitlines(keepends=True)[1].replace("Standard IT support", "Renamed")
+    missing_pdf = f"AGR-X,CUST-001,{title},Plan,2026-01-01,2026-12-31,agreements/missing.pdf\n"
+    write_index(pack, HEADER + first + "\n" + missing_pdf)
+
+    with pytest.raises(AgreementImportError, match="row 4: PDF file not found"):
+        run_import(session_factory, pack)
+
+    assert stored(session_factory) == before
+
+
+def test_truncated_pdf_does_not_replace_existing_document(session_factory, pack):
+    run_import(session_factory, pack)
+    before = stored(session_factory)
+    path = pack / "agreements" / "agr-002-2026a.pdf"
+    path.write_bytes(path.read_bytes().splitlines(keepends=True)[0])
+    write_index(pack, INDEX.replace("Standard IT support", "Renamed"))
+
+    with pytest.raises(AgreementImportError, match="row 3: file is not a PDF document"):
+        run_import(session_factory, pack)
+
     assert stored(session_factory) == before
 
 

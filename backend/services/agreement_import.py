@@ -3,8 +3,12 @@
 import csv
 from dataclasses import dataclass, fields
 from datetime import date
+from io import BytesIO
 from pathlib import Path
+from typing import TextIO
 
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError, PyPdfError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -21,11 +25,10 @@ AGREEMENT_INDEX_HEADERS = (
     "pdf_path",
 )
 DEFAULT_INDEX_PATH = Path("data") / "agreement-index.csv"
-_PDF_SIGNATURE = b"%PDF-"
 
 
 class AgreementImportError(Exception):
-    """Invalid agreement input. ``row`` is the index line number, if known."""
+    """Invalid agreement input. ``row`` is the record's first line, if known."""
 
     def __init__(self, reason: str, row: int | None = None) -> None:
         self.reason = reason
@@ -62,38 +65,39 @@ def read_agreement_pack(pack_root: Path, index_path: Path) -> list[tuple[int, Ag
     root = pack_root.resolve()
     try:
         with index_path.open(encoding="utf-8-sig", newline="") as file:
-            # strict=True rejects malformed CSV such as an unclosed quote.
-            reader = csv.DictReader(file, strict=True)
-            try:
-                headers = reader.fieldnames
-            except csv.Error as error:
-                raise AgreementImportError(f"invalid CSV: {error}", 1) from None
-            _validate_headers(headers)
-            reader.fieldnames = [header.strip() for header in headers]
-            return _read_records(reader, root)
+            return _read_records(file, root)
     except FileNotFoundError:
         raise AgreementImportError(f"index file not found: {index_path}") from None
     except UnicodeDecodeError:
         raise AgreementImportError("index file is not valid UTF-8") from None
 
 
-def _read_records(reader: csv.DictReader, root: Path) -> list[tuple[int, AgreementRecord]]:
+def _read_records(file: TextIO, root: Path) -> list[tuple[int, AgreementRecord]]:
+    reader = csv.reader(file, strict=True)
+    try:
+        headers = [header.strip() for header in next(reader, [])]
+    except csv.Error as error:
+        raise AgreementImportError(f"invalid CSV: {error}", 1) from None
+    _validate_headers(headers)
+
     records: list[tuple[int, AgreementRecord]] = []
     seen_ids: dict[str, int] = {}
-    rows = iter(reader)
     while True:
-        line = reader.line_num + 1  # first line of the next record
+        line = reader.line_num + 1
         try:
-            row = next(rows)
+            row = next(reader)
         except StopIteration:
             return records
         except csv.Error as error:
             raise AgreementImportError(f"invalid CSV: {error}", line) from None
-        if None in row:
+        if not row:
+            continue
+        if len(row) > len(headers):
             raise AgreementImportError("row has more values than headers", line)
-        values = {name: (row[name] or "").strip() for name in AGREEMENT_INDEX_HEADERS}
-        for name, value in values.items():
-            if not value:
+
+        values = {name: value.strip() for name, value in zip(headers, row)}
+        for name in AGREEMENT_INDEX_HEADERS:
+            if not values.get(name):
                 raise AgreementImportError(f"{name} is required", line)
 
         agreement_id = values["agreement_id"]
@@ -127,10 +131,10 @@ def _read_records(reader: csv.DictReader, root: Path) -> list[tuple[int, Agreeme
 
 def _parse_date(value: str, name: str, line: int) -> date:
     try:
-        # Only the ISO calendar form YYYY-MM-DD used by the index is accepted.
-        if len(value) != 10:
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat() != value:
             raise ValueError
-        return date.fromisoformat(value)
+        return parsed
     except ValueError:
         raise AgreementImportError(f"{name} must be a date in YYYY-MM-DD format", line) from None
 
@@ -147,18 +151,23 @@ def _read_pdf(root: Path, pdf_path: str, line: int) -> bytes:
     if not path.is_file():
         raise AgreementImportError(f"PDF file not found: {pdf_path}", line)
     content = path.read_bytes()
-    if not content.startswith(_PDF_SIGNATURE):
-        raise AgreementImportError(f"file is not a PDF document: {pdf_path}", line)
+    try:
+        with BytesIO(content) as stream:
+            reader = PdfReader(stream, strict=True)
+            # Password-protected pages can only be checked after decryption.
+            if not reader.is_encrypted and not reader.pages:
+                raise PdfReadError("PDF has no pages")
+    except (PyPdfError, KeyError, TypeError, ValueError) as error:
+        raise AgreementImportError(f"file is not a PDF document: {pdf_path}", line) from error
     return content
 
 
-def _validate_headers(headers: list[str] | None) -> None:
+def _validate_headers(headers: list[str]) -> None:
     if not headers:
         raise AgreementImportError("index file is empty or has no header row", 1)
-    actual = [header.strip() for header in headers]
-    missing = [name for name in AGREEMENT_INDEX_HEADERS if name not in actual]
-    unexpected = [name for name in actual if name not in AGREEMENT_INDEX_HEADERS]
-    if missing or unexpected or len(actual) != len(set(actual)):
+    missing = [name for name in AGREEMENT_INDEX_HEADERS if name not in headers]
+    unexpected = [name for name in headers if name not in AGREEMENT_INDEX_HEADERS]
+    if missing or unexpected or len(headers) != len(set(headers)):
         raise AgreementImportError(
             f"expected headers {', '.join(AGREEMENT_INDEX_HEADERS)}; "
             f"missing: {', '.join(missing) or '-'}; unexpected: {', '.join(unexpected) or '-'}",

@@ -7,6 +7,7 @@ schema, applies all migrations there and drops the schema afterwards.
 
 import os
 from collections.abc import Iterator
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
@@ -14,6 +15,7 @@ from uuid import uuid4
 import pytest
 from alembic import command as alembic_command
 from alembic.config import Config
+from pypdf import PdfWriter
 from sqlalchemy import Engine, create_engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.schema import CreateSchema, DropSchema
@@ -41,7 +43,13 @@ PDF_NAMES = ("agr-001-2026.pdf", "agr-002-2026a.pdf", "agr-002-2026b.pdf", "agr-
 
 
 def pdf_bytes(name: str) -> bytes:
-    return b"%PDF-1.4\n" + name.encode() + b"\n" + bytes(range(256)) + b"\r\n%%EOF\n"
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    writer.add_metadata({"/Title": name})
+    writer.add_attachment("data.bin", bytes(range(256)))
+    with BytesIO() as stream:
+        writer.write(stream)
+        return stream.getvalue()
 
 
 @pytest.fixture
@@ -130,7 +138,7 @@ def test_reimport_and_changed_pdf_update_without_duplicates(factory, pack):
     repeat = run_import(factory, pack)
     assert (repeat.created, repeat.updated, repeat.unchanged) == (0, 0, 4)
 
-    changed = pdf_bytes("agr-002-2026a.pdf") + b"% revised\n"
+    changed = pdf_bytes("agr-002-2026a.pdf revised")
     (pack / "agreements" / "agr-002-2026a.pdf").write_bytes(changed)
     result = run_import(factory, pack)
 
