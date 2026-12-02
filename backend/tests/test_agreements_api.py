@@ -220,28 +220,44 @@ def test_unknown_agreement_pdf_returns_404(client):
     assert response.json() == {"detail": "Agreement not found"}
 
 
-def test_pdf_filename_is_sanitised(client, engine):
+@pytest.mark.parametrize(
+    ("agreement_id", "encoded_id", "filename"),
+    [
+        ('AGR "x";y', "AGR%20%22x%22%3By", "AGR__x__y.pdf"),
+        ("AGR/EDGE-2026", "AGR%2FEDGE-2026", "AGR_EDGE-2026.pdf"),
+    ],
+    ids=["punctuation", "slash"],
+)
+def test_listed_pdf_urls_handle_encoded_ids_and_sanitise_filenames(
+    client, engine, agreement_id, encoded_id, filename
+):
     with Session(engine) as session:
         session.add(
             SupportAgreement(
-                agreement_id='AGR "x";y',
+                agreement_id=agreement_id,
                 customer_id="CUST-001",
                 title="Unusual",
                 support_plan="Standard",
                 valid_from=date(2026, 1, 1),
                 valid_until=date(2026, 1, 1),
-                pdf_content=pdf_bytes("unusual"),
+                pdf_content=pdf_bytes(agreement_id),
             )
         )
         session.commit()
 
-    listed = client.get("/api/v1/customers/CUST-001/agreements").json()["items"]
-    pdf_url = next(item["pdf_url"] for item in listed if item["agreement_id"] == 'AGR "x";y')
+    listing = client.get("/api/v1/customers/CUST-001/agreements")
+    assert listing.status_code == 200
+    pdf_url = next(
+        item["pdf_url"] for item in listing.json()["items"] if item["agreement_id"] == agreement_id
+    )
+    assert pdf_url == f"/api/v1/agreements/{encoded_id}/pdf"
+
     response = client.get(pdf_url)
 
     assert response.status_code == 200
-    assert response.content == pdf_bytes("unusual")
-    assert response.headers["content-disposition"] == 'inline; filename="AGR__x__y.pdf"'
+    assert response.content == pdf_bytes(agreement_id)
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["content-disposition"] == f'inline; filename="{filename}"'
 
 
 @pytest.mark.parametrize(

@@ -55,7 +55,7 @@ def list_agreements_for_customer(
 
 
 @router.get(
-    "/agreements/{agreement_id}/pdf",
+    "/agreements/{agreement_id:path}/pdf",
     response_class=Response,
     responses={
         200: {
