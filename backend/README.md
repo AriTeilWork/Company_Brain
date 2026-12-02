@@ -251,3 +251,54 @@ In Docker Compose, copy the laptop file into the backend container first:
 docker compose cp path/to/laptops.csv backend:/tmp/laptops.csv
 docker compose exec backend python -m commands.import_devices /tmp/laptops.csv
 ```
+
+### Support guides
+
+```sh
+python -m commands.import_guides path/to/guides
+```
+
+The path is the `guides/` directory (with `current/`, `archive/` and `drafts/`)
+or a sample pack root that contains it. Every `.md` file is one revision and
+must start with YAML front matter:
+
+```yaml
+---
+id: GUIDE-101          # stored as guide_id
+title: Loan device policy
+version: "2.0"         # quoted, so 2.0 stays text
+status: published      # published, archived or draft
+effective_from: 2026-11-16   # required when published
+effective_until: 2026-12-31  # optional
+---
+```
+
+The front matter is stored as columns, and the Markdown after it is stored
+unchanged, including relative links such as `(after-hours-support.md)`. Each
+file's path relative to the guides directory (`current/after-hours-support.md`)
+is kept in `source_path`, so the guide API resolves links to guide IDs without
+the original files. Revisions are upserted by `id` + `version`; revisions not in
+the directory are kept, so a later version is added next to the earlier ones.
+
+The whole directory is validated first. Invalid or missing metadata, a
+duplicate `id` + `version`, or two published revisions of one guide starting on
+the same day stop the import, name the file, and save nothing. A relative link
+to a `.md` file that matches no guide is printed as a warning and does not stop
+the import.
+
+```text
+Guide import complete: 8 created, 0 updated, 0 unchanged.
+Guide import failed: current/broken.md: status must be one of published, archived, draft, not 'live'. No changes were saved.
+```
+
+Tests: `tests/test_guide_import.py` runs on SQLite with no setup.
+`tests/test_guide_import_postgresql.py` checks import, repeat import, update,
+rollback and full-text search on PostgreSQL when
+`COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1` is set.
+
+In Docker Compose, copy the directory into the backend container first:
+
+```sh
+docker compose cp path/to/guides backend:/tmp/guides
+docker compose exec backend python -m commands.import_guides /tmp/guides
+```
