@@ -22,6 +22,9 @@ public sealed class GuideFeatureTests
         Assert.AreEqual("GUIDE-103", guideId);
         Assert.AreEqual("after-hours", fragment);
 
+        Assert.IsTrue(GuideLinkTarget.TryParseLocalFragment("#pick%75p", out var localFragment));
+        Assert.AreEqual("pickup", localFragment);
+        Assert.IsFalse(GuideLinkTarget.IsSupported("#"));
         Assert.IsTrue(GuideLinkTarget.TryParseExternalHttps("https://support.example.com/guide", out _));
         Assert.IsFalse(GuideLinkTarget.IsSupported("http://support.example.com/guide"));
         Assert.IsFalse(GuideLinkTarget.IsSupported("file:///C:/private/guide.md"));
@@ -98,7 +101,7 @@ public sealed class GuideFeatureTests
     }
 
     [TestMethod]
-    public async Task GuidePaginationRequestsTheNextApiOffset()
+    public async Task GuidePaginationKeepsTheSubmittedQueryWhenSearchTextIsEdited()
     {
         var requests = new List<string>();
         using var http = CreateHttp((request, _) =>
@@ -131,14 +134,25 @@ public sealed class GuideFeatureTests
 
         Assert.AreEqual("1–2 of 3", model.GuidePageLabel);
         Assert.IsTrue(model.CanGoToNextGuidePage);
+        model.GuideQuery = "mfa";
         model.NextGuidePageCommand.Execute(null);
-        await WaitUntilAsync(() => model.GuideOffset == 2 && model.GuideResults.Count == 1
+        await WaitUntilAsync(() => !model.IsGuideSearchLoading
+            && model.GuideOffset == 2 && model.GuideResults.Count == 1
             && model.GuideResults[0].GuideId == "GUIDE-103");
 
         Assert.AreEqual("3–3 of 3", model.GuidePageLabel);
         Assert.IsTrue(model.CanGoToPreviousGuidePage);
         Assert.IsFalse(model.CanGoToNextGuidePage);
-        Assert.IsTrue(requests.Any(path => path.Contains("offset=2", StringComparison.Ordinal)));
+        Assert.IsTrue(requests.Contains("/api/v1/guides?q=loan&limit=2&offset=2"));
+
+        model.PreviousGuidePageCommand.Execute(null);
+        await WaitUntilAsync(() => !model.IsGuideSearchLoading
+            && model.GuideOffset == 0 && model.GuideResults.Count == 2);
+        Assert.AreEqual(2, requests.Count(path => path == "/api/v1/guides?q=loan&limit=2&offset=0"));
+
+        model.SearchGuidesCommand.Execute(null);
+        await WaitUntilAsync(() => !model.IsGuideSearchLoading);
+        Assert.IsTrue(requests.Contains("/api/v1/guides?q=mfa&limit=2&offset=0"));
     }
 
     [TestMethod]

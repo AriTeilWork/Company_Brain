@@ -62,6 +62,25 @@ public static class GuideLinkTarget
         return true;
     }
 
+    public static bool TryParseLocalFragment(string value, out string fragment)
+    {
+        fragment = string.Empty;
+        if (value.Length < 2 || value[0] != '#')
+            return false;
+
+        try
+        {
+            fragment = Uri.UnescapeDataString(value[1..]);
+            return true;
+        }
+        catch (UriFormatException)
+        {
+            return false;
+        }
+    }
+
     public static bool IsSupported(string value) =>
-        TryParseInternal(value, out _, out _) || TryParseExternalHttps(value, out _);
+        TryParseLocalFragment(value, out _)
+        || TryParseInternal(value, out _, out _)
+        || TryParseExternalHttps(value, out _);
 }

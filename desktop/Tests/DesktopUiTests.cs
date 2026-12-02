@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CompanyBrain.Client.Api;
@@ -112,6 +113,42 @@ public sealed class DesktopUiTests
         Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>()
             .Any(text => text.IsEffectivelyVisible && text.Text == "Search by keyword to find a current support guide."));
         Assert.AreEqual("loan", model.GuideQuery);
+    });
+
+    [TestMethod]
+    public Task InDocumentLinkScrollsToHeadingWithoutReloadingTheGuide() => WithWindow((window, model) =>
+    {
+        Click(window, Named<Button>(window, "Support guides"));
+        var guide = new GuideDetail("GUIDE-101", "Loan policy", "2.0", """
+            # Loan policy
+
+            [Jump to pickup](#pick%75p)
+
+            ## Pickup
+            """);
+        model.CurrentGuide = guide;
+        Dispatcher.UIThread.RunJobs();
+
+        var view = window.GetVisualDescendants().OfType<GuidesView>().Single();
+        var content = view.FindControl<StackPanel>("MarkdownContent")!;
+        var blocks = ((StackPanel)content.Children.Single()).Children.OfType<TextBlock>().ToArray();
+        var heading = blocks.Single(block => Equals(block.Tag, "pickup"));
+        var link = blocks.SelectMany(block => block.Inlines?.OfType<InlineUIContainer>() ?? [])
+            .Select(container => container.Child)
+            .OfType<HyperlinkButton>()
+            .Single();
+
+        var scrollRequests = 0;
+        heading.AddHandler(Control.RequestBringIntoViewEvent, (_, _) => scrollRequests++);
+        for (var click = 1; click <= 2; click++)
+        {
+            link.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.AreEqual(click, scrollRequests);
+        }
+
+        Assert.AreSame(guide, model.CurrentGuide);
+        Assert.IsNull(model.GuideDetailError);
     });
 
     [TestMethod]

@@ -71,6 +71,12 @@ public partial class GuidesView : UserControl
         if (button.Tag is not string link)
             return;
 
+        if (GuideLinkTarget.TryParseLocalFragment(link, out var fragment))
+        {
+            ScrollToHeading(fragment);
+            return;
+        }
+
         if (GuideLinkTarget.TryParseInternal(link, out _, out _))
         {
             _viewModel?.OpenGuideLinkCommand.Execute(link);

@@ -120,6 +120,7 @@ public partial class MainViewModel : ViewModelBase
     public bool ShowGuideDetailEmpty =>
         !IsGuideDetailLoading && GuideDetailError is null && CurrentGuide is null;
 
+    private string _submittedGuideQuery = string.Empty;
     private long _guideSearchRequest;
     private long _guideDetailRequest;
     private CancellationTokenSource? _guideDetailCancellation;
@@ -152,9 +153,11 @@ public partial class MainViewModel : ViewModelBase
     };
 
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task LoadGuidePageAsync(CancellationToken cancellationToken)
+    private async Task LoadGuidePageAsync(string? pageQuery, CancellationToken cancellationToken)
     {
         var request = Interlocked.Increment(ref _guideSearchRequest);
+        var query = pageQuery ?? GuideQuery.Trim();
+        _submittedGuideQuery = query;
         HasSearchedGuides = true;
         IsGuideSearchLoading = true;
         GuideSearchError = null;
@@ -175,7 +178,6 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        var query = GuideQuery.Trim();
         var queryString = string.IsNullOrEmpty(query) ? string.Empty : $"q={Uri.EscapeDataString(query)}&";
         var path = $"guides?{queryString}limit={GuidePageSize}&offset={GuideOffset}";
 
@@ -231,7 +233,7 @@ public partial class MainViewModel : ViewModelBase
         if (!CanGoToPreviousGuidePage)
             return;
         GuideOffset = Math.Max(0, GuideOffset - GuidePageSize);
-        LoadGuidePageCommand.Execute(null);
+        LoadGuidePageCommand.Execute(_submittedGuideQuery);
     }
 
     [RelayCommand]
@@ -240,7 +242,7 @@ public partial class MainViewModel : ViewModelBase
         if (!CanGoToNextGuidePage)
             return;
         GuideOffset += GuidePageSize;
-        LoadGuidePageCommand.Execute(null);
+        LoadGuidePageCommand.Execute(_submittedGuideQuery);
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
