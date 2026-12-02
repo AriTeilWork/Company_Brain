@@ -89,9 +89,39 @@
                             </Border>
                             <views:TicketHistoryPanel />
                             <Border Classes="card" Padding="16,12,16,18" Margin="0,24,0,0">
-                                <StackPanel Spacing="10">
+                                <StackPanel Spacing="12">
                                     <TextBlock Classes="sectionTitle" Text="Support agreements" />
-                                    <TextBlock Text="Agreements and their PDFs are not available in the client yet." Classes="muted" FontSize="18" TextWrapping="Wrap" />
+                                    <TextBlock IsVisible="{Binding IsCustomerAgreementsLoading}" Text="Loading agreements…" Classes="muted" TextWrapping="Wrap" />
+                                    <Grid IsVisible="{Binding HasCustomerAgreementsError}" ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding CustomerAgreementsError}" Foreground="#A3261A" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Content="Retry" Classes="dismiss" Command="{Binding RetryCustomerAgreementsCommand}" AutomationProperties.Name="Retry loading agreements" />
+                                    </Grid>
+                                    <TextBlock IsVisible="{Binding ShowCustomerAgreementsEmpty}" Text="No support agreements are registered for this customer." Classes="muted" TextWrapping="Wrap" />
+                                    <ItemsControl ItemsSource="{Binding CustomerAgreements}" AutomationProperties.Name="Customer agreements">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="api:AgreementSummary">
+                                                <Border Classes="tableRow">
+                                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="16">
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Title}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding AgreementId}" Classes="muted" FontSize="16" />
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="1" Text="{Binding SupportPlan}" FontSize="18" VerticalAlignment="Center" />
+                                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                            <TextBlock Text="Valid (inclusive)" Classes="muted" FontSize="14" />
+                                                            <TextBlock Text="{Binding ValidityPeriod}" FontSize="18" />
+                                                        </StackPanel>
+                                                        <Button Grid.Column="3" Content="Open PDF" Tag="{Binding}" Click="OnOpenAgreementPdfClick" Padding="14,6" VerticalAlignment="Center" AutomationProperties.Name="{Binding AgreementId, StringFormat='Open PDF {0}'}" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock IsVisible="{Binding IsOpeningAgreementPdf}" Text="{Binding OpeningAgreementPdfText}" Classes="muted" TextWrapping="Wrap" />
+                                    <Grid IsVisible="{Binding HasAgreementPdfError}" ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding AgreementPdfError}" Foreground="#A3261A" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Content="Retry" Classes="dismiss" Command="{Binding RetryAgreementPdfCommand}" AutomationProperties.Name="Retry opening the PDF" />
+                                    </Grid>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

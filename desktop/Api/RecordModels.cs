@@ -1,3 +1,5 @@
+using System;
+
 namespace CompanyBrain.Client.Api;
 
 public sealed record CustomerDetail(
@@ -31,4 +33,17 @@ public sealed record CustomerDevice(
     string Status)
 {
     public string DisplayName => $"{Manufacturer} {Model}";
+}
+
+public sealed record AgreementSummary(
+    string AgreementId,
+    string CustomerId,
+    string Title,
+    string SupportPlan,
+    DateOnly ValidFrom,
+    DateOnly ValidUntil,
+    string PdfUrl)
+{
+    // Both dates are inclusive, as in the source agreement index.
+    public string ValidityPeriod => $"{ValidFrom:yyyy-MM-dd} – {ValidUntil:yyyy-MM-dd}";
 }

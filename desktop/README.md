@@ -2,7 +2,7 @@
 
 Avalonia UI 12.2.0, .NET 11, C#, CommunityToolkit.Mvvm, and Markdig.
 The Guides, Customers and Devices screens read their data through the API.
-The Ask screen and agreement actions are still placeholders.
+The Ask screen still uses placeholder data.
 
 ## Build and run
 
@@ -53,11 +53,29 @@ for the selected customer. The Devices screen looks up one exact ID with
 `devices/{device_id}`; there is no global device search endpoint. The customer
 link on a device and the laptop links on a customer open the other record by
 its real ID. A failed or not-found lookup clears the previous record, and a late
-response never replaces a newer selection. Customer and device views load their
-ticket history from `customers/{customer_id}/tickets` and
+response never replaces a newer selection.
+
+Customer and device views load their ticket history from `customers/{customer_id}/tickets` and
 `devices/{device_id}/tickets`; selecting a ticket loads
 `tickets/{ticket_id}`. Ticket timestamps are displayed in UTC, and a missing
 device or resolution is shown as “No associated laptop” or “Unresolved”.
+
+The client loads all pages of the selected customer's support agreements from
+`customers/{customer_id}/agreements` and shows the ID, title, plan and inclusive
+validity dates. **Open PDF** downloads
+`agreements/{agreement_id}/pdf` for that row (`ApiClient.GetBytesAsync`), checks
+that it is a PDF, saves it with a sanitised name plus a random suffix, and opens
+it in the platform's default PDF viewer through the window launcher. Files are
+kept in the current user's private application-data folder
+(`%LOCALAPPDATA%\CompanyBrain\agreements` on Windows,
+`~/.local/share/CompanyBrain/agreements` on Linux), never in a shared temp folder;
+on Unix the folders are `0700` and the files `0600`. Each running client uses its
+own instance subfolder. Files older than one day are deleted before each
+download, and the app removes only its own instance folder when it exits, so
+another running client keeps its documents (a file still open in a viewer is
+removed on a later run). A download started for one customer never
+opens after switching to another. Download, save or viewer failures show an
+error with **Retry** and leave the customer screen usable.
 
 ## Tests
 
