@@ -2,6 +2,7 @@ import os
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -164,6 +165,31 @@ def test_ticket_detail_exposes_resolution_or_null(client):
     assert set(open_ticket) == {
         "ticket_id", "customer_id", "device_id", "opened_at", "title", "status", "description", "resolution"
     }
+
+
+def test_ticket_with_slash_in_id_opens_from_customer_history(client, engine):
+    ticket_id = "HD/EDGE-231"
+    with Session(engine) as session, session.begin():
+        session.add(
+            SupportTicket(
+                ticket_id=ticket_id,
+                customer_id="CUST-EMPTY",
+                opened_at=datetime(2026, 11, 20, 17, 30, tzinfo=PLUS_TWO),
+                title="Ticket with a slash in its ID",
+                description="The detail endpoint can open this ticket.",
+                status="open",
+            )
+        )
+
+    history = client.get("/api/v1/customers/CUST-EMPTY/tickets")
+    assert history.status_code == 200
+    listed_ids = ids(history)
+    assert listed_ids == [ticket_id]
+
+    encoded_id = quote(listed_ids[0], safe="")
+    detail = client.get(f"/api/v1/tickets/{encoded_id}")
+    assert detail.status_code == 200
+    assert detail.json()["ticket_id"] == ticket_id
 
 
 def test_tickets_with_the_same_opened_time_are_ordered_by_id(client, engine):

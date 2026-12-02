@@ -67,7 +67,7 @@ def list_tickets_for_device(
 
 
 @router.get(
-    "/tickets/{ticket_id}",
+    "/tickets/{ticket_id:path}",
     response_model=TicketDetail,
     responses=_not_found("Ticket not found"),
 )
