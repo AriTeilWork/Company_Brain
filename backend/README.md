@@ -210,6 +210,15 @@ than `valid_from`. The original PDF is stored unchanged in the required
 `pdf_content` column (PostgreSQL `BYTEA`), which rejects empty documents.
 The ORM defers loading it until it is accessed. Reverting the revision drops
 only the support agreement table.
+Revision `0041_support_tickets` adds `support_tickets`, keyed by the supplied
+string `ticket_id` from `support-tickets.json`. Each ticket requires a customer
+(`customer_id` references `customers.customer_id`), an `opened_at` timestamp,
+a title, a description and a status. `device_id` is optional and references
+`devices.device_id`; account or password tickets have none. `resolution` is
+null for unresolved tickets and otherwise cannot be blank. `opened_at` is
+timezone-aware (`timestamptz`): PostgreSQL stores the instant, so a source
+time such as `2026-11-20T17:30:00+02:00` keeps its meaning. Status strings are
+kept exactly as supplied. Reverting the revision drops only the ticket table.
 Migrations are manual and do not run during API startup.
 
 ## Import sample data
