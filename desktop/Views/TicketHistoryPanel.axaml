@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:CompanyBrain.Client.ViewModels"
+             xmlns:api="using:CompanyBrain.Client.Api"
+             x:Class="CompanyBrain.Client.Views.TicketHistoryPanel"
+             x:DataType="vm:MainViewModel">
+    <Border Classes="card" Padding="16,12,16,18" Margin="0,24,0,0">
+        <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="sectionTitle" Text="{Binding TicketHistoryTitle}" />
+                <TextBlock Grid.Column="1" Text="{Binding TicketHistoryCountLabel}" Classes="muted"
+                           VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock IsVisible="{Binding IsTicketHistoryLoading}" Text="Loading ticket history…"
+                       Classes="muted" TextWrapping="Wrap" />
+            <TextBlock IsVisible="{Binding HasTicketHistoryError}" Text="{Binding TicketHistoryError}"
+                       Foreground="#A3261A" TextWrapping="Wrap" />
+            <TextBlock IsVisible="{Binding ShowTicketHistoryEmpty}" Text="No tickets are associated with this record."
+                       Classes="muted" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding TicketResults}" AutomationProperties.Name="Ticket history">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="api:TicketSummary">
+                        <Button Classes="link" Tag="{Binding TicketId}" Click="OnTicketClick"
+                                HorizontalAlignment="Stretch">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0,3">
+                                <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Grid.Column="1" Text="{Binding Status}" Classes="muted"
+                                           Margin="12,0,0,0" />
+                                <TextBlock Grid.Row="1" Classes="muted" FontSize="14" TextWrapping="Wrap">
+                                    <Run Text="{Binding TicketId}" />
+                                    <Run Text=" · " />
+                                    <Run Text="{Binding OpenedAtUtcDisplay}" />
+                                </TextBlock>
+                            </Grid>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border IsVisible="{Binding IsTicketDetailLoading}" Classes="card" Padding="12">
+                <TextBlock Text="Loading ticket…" Classes="muted" />
+            </Border>
+            <TextBlock IsVisible="{Binding HasTicketDetailError}" Text="{Binding TicketDetailError}"
+                       Foreground="#A3261A" TextWrapping="Wrap" />
+            <TextBlock IsVisible="{Binding ShowTicketDetailPrompt}"
+                       Text="Select a ticket to read its details."
+                       Classes="muted" TextWrapping="Wrap" />
+            <Border IsVisible="{Binding HasCurrentTicket}" Classes="card" Padding="14">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{Binding CurrentTicket.Title}" FontSize="20" FontWeight="SemiBold"
+                               TextWrapping="Wrap" />
+                    <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+                        <TextBlock Classes="tableLabel" Text="Ticket" />
+                        <TextBlock Grid.Column="1" Text="{Binding CurrentTicket.TicketId}" />
+                        <TextBlock Grid.Row="1" Classes="tableLabel" Text="Status" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CurrentTicket.Status}" />
+                        <TextBlock Grid.Row="2" Classes="tableLabel" Text="Opened (UTC)" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CurrentTicket.OpenedAtUtcDisplay}" />
+                        <TextBlock Grid.Row="3" Classes="tableLabel" Text="Description" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CurrentTicket.Description}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="4" Classes="tableLabel" Text="Resolution" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding CurrentTicket.ResolutionLabel}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="5" Classes="tableLabel" Text="Customer" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding CurrentTicket.CustomerId}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="130,*">
+                        <TextBlock Classes="tableLabel" Text="Laptop" />
+                        <TextBlock Grid.Column="1" Text="{Binding CurrentTicket.DeviceLabel}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</UserControl>

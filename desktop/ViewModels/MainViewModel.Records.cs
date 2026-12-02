@@ -61,6 +61,7 @@ public partial class MainViewModel
     public async Task LoadDeviceAsync(string? deviceId)
     {
         CancelRequest(ref _deviceCancellation);
+        ClearTicketState();
         var request = Interlocked.Increment(ref _deviceRequest);
         var id = deviceId?.Trim() ?? string.Empty;
 
@@ -102,6 +103,9 @@ public partial class MainViewModel
 
             DeviceResults.Add(device);
             CurrentDevice = device;
+            _ = LoadTicketHistoryAsync(
+                $"devices/{Uri.EscapeDataString(id)}/tickets",
+                $"Tickets for {device.DeviceId}");
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -362,6 +366,9 @@ public partial class MainViewModel
             SelectedCustomer = FindCustomer(customer.CustomerId);
             IsCustomerDetailLoading = false;
             IsCustomerDevicesLoading = true;
+            _ = LoadTicketHistoryAsync(
+                $"customers/{Uri.EscapeDataString(id)}/tickets",
+                $"Tickets for {customer.OrganisationName}");
 
             var devices = await Api.GetAsync<ListResponse<CustomerDevice>>(
                 $"customers/{escapedId}/devices?limit={CustomerDeviceLimit}&offset=0", cancellation.Token);
@@ -413,6 +420,7 @@ public partial class MainViewModel
         if (CancelRequest(ref _customerCancellation))
             Interlocked.Increment(ref _customerRequest);
 
+        ClearTicketState();
         CurrentCustomer = null;
         CustomerDetailError = null;
         IsCustomerDetailLoading = false;

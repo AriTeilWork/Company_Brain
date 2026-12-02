@@ -73,7 +73,7 @@ public sealed class DesktopUiTests
     });
 
     [TestMethod]
-    public Task DevicesScreenStartsWithALookupPromptAndUnavailableTickets() => WithWindow((window, model) =>
+    public Task DevicesScreenStartsWithALookupPrompt() => WithWindow((window, model) =>
     {
         Assert.IsTrue(model.ShowDevicePrompt);
         Assert.IsFalse(Named<ListBox>(window, "Device results").IsEffectivelyVisible);
@@ -86,13 +86,26 @@ public sealed class DesktopUiTests
     {
         Click(window, Named<Button>(window, "Look up device"));
         PumpUntil(() => model.CurrentDevice is not null && !model.IsDeviceLoading);
+        PumpUntil(() => !model.IsTicketHistoryLoading);
         Assert.AreEqual("in_repair", model.CurrentDevice!.Status);
         Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>()
             .Any(text => text.IsEffectivelyVisible && text.Text == "EI-SAMPLE-1042"));
-        Assert.IsFalse(Named<Button>(window, "View tickets (not available yet)").IsEnabled);
+        Assert.AreEqual(2, model.TicketResults.Count);
+        Assert.AreEqual("HD-230", model.TicketResults[0].TicketId);
+        Assert.AreEqual("HD-218", model.TicketResults[1].TicketId);
+        var recentTicket = window.GetVisualDescendants().OfType<Button>()
+            .Single(button => Equals(button.Tag, "HD-230"));
+        Click(window, recentTicket);
+        PumpUntil(() => model.CurrentTicket?.TicketId == "HD-230" && !model.IsTicketDetailLoading);
+        Assert.AreEqual("open", model.CurrentTicket!.Status);
+        Assert.AreEqual("Unresolved", model.CurrentTicket.ResolutionLabel);
+        Assert.AreEqual("2026-11-20 15:30 UTC", model.CurrentTicket.OpenedAtUtcDisplay);
+        Assert.IsFalse(window.GetVisualDescendants().OfType<TextBlock>()
+            .Any(text => text.Text?.Contains("TCK-2041", StringComparison.Ordinal) == true));
 
         Click(window, Named<Button>(window, "Device customer"));
         PumpUntil(() => model.CustomerDevices.Count == 2 && !model.IsCustomerDevicesLoading);
+        PumpUntil(() => !model.IsTicketHistoryLoading);
         Assert.IsTrue(model.IsCustomers);
         Assert.AreEqual("West Quay Accounting", model.CurrentCustomer!.OrganisationName);
 
@@ -347,6 +360,10 @@ public sealed class DesktopUiTests
             "/api/v1/devices/LT-1043" => Json($$$"""{"device_id":"LT-1043",{{{device}}},"serial_number":"EI-SAMPLE-1043","status":"in_use","customer":{"customer_id":"CUST-002","organisation_name":"West Quay Accounting"}}"""),
             "/api/v1/customers/CUST-002" => Json("""{"customer_id":"CUST-002","organisation_name":"West Quay Accounting","support_email":"it@westquay.example","site":"Central Office"}"""),
             "/api/v1/customers/CUST-002/devices" => Json($$"""{"items":[{"device_id":"LT-1042",{{device}},"serial_number":"EI-SAMPLE-1042","status":"in_repair"},{"device_id":"LT-1043",{{device}},"serial_number":"EI-SAMPLE-1043","status":"in_use"}],"total":2,"limit":100,"offset":0}"""),
+            "/api/v1/devices/LT-1042/tickets" => Json("""{"items":[{"ticket_id":"HD-230","customer_id":"CUST-002","device_id":"LT-1042","opened_at":"2026-11-20T17:30:00+02:00","title":"Laptop fails on Friday evening","status":"open"},{"ticket_id":"HD-218","customer_id":"CUST-002","device_id":"LT-1042","opened_at":"2026-11-13T14:05:00+02:00","title":"Laptop will not start","status":"resolved"}],"total":2,"limit":100,"offset":0}"""),
+            "/api/v1/devices/LT-1043/tickets" => Json("""{"items":[],"total":0,"limit":100,"offset":0}"""),
+            "/api/v1/customers/CUST-002/tickets" => Json("""{"items":[{"ticket_id":"HD-230","customer_id":"CUST-002","device_id":"LT-1042","opened_at":"2026-11-20T17:30:00+02:00","title":"Laptop fails on Friday evening","status":"open"},{"ticket_id":"HD-218","customer_id":"CUST-002","device_id":"LT-1042","opened_at":"2026-11-13T14:05:00+02:00","title":"Laptop will not start","status":"resolved"}],"total":2,"limit":100,"offset":0}"""),
+            "/api/v1/tickets/HD-230" => Json("""{"ticket_id":"HD-230","customer_id":"CUST-002","device_id":"LT-1042","opened_at":"2026-11-20T17:30:00+02:00","title":"Laptop fails on Friday evening","status":"open","description":"Laptop stays off with an approved charger connected directly.","resolution":null}"""),
             _ => new HttpResponseMessage(System.Net.HttpStatusCode.NotFound),
         };
     }
