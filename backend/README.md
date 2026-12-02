@@ -49,6 +49,10 @@ Customer detail: `GET /api/v1/customers/{customer_id}` returns one customer or
 HTTP 404 when the ID is unknown. Both endpoints are documented in Swagger at
 `/docs`. Device detail: `GET /api/v1/devices/{device_id}` returns laptop fields
 and its customer ID and organisation name, or HTTP 404 when the ID is unknown.
+Customer devices: `GET /api/v1/customers/{customer_id}/devices` lists that
+customer's laptops ordered by device ID, or returns HTTP 404 when the customer
+is unknown. It supports `limit` (1–100, default 20) and `offset` (non-negative,
+default 0), and returns the total number of matching devices.
 
 ## Customer search
 
