@@ -29,7 +29,32 @@ public sealed class ApiClient
         _httpClient = httpClient;
     }
 
-    public async Task<T> GetAsync<T>(string path, CancellationToken cancellationToken = default)
+    public Task<T> GetAsync<T>(string path, CancellationToken cancellationToken = default) =>
+        SendAsync(path, "application/json", async (response, token) =>
+        {
+            try
+            {
+                var result = await response.Content.ReadFromJsonAsync<T>(JsonOptions, token)
+                    .ConfigureAwait(false);
+                if (result is null)
+                    throw new JsonException("The API returned null instead of a JSON response.");
+
+                return result;
+            }
+            catch (JsonException exception)
+            {
+                throw new ApiException(ApiErrorKind.InvalidResponse, "The API returned an invalid JSON response.",
+                    response.StatusCode, innerException: exception);
+            }
+        }, cancellationToken);
+
+    // Downloads a binary response, such as an agreement PDF, with the same
+    // path rules and error handling as GetAsync.
+    public Task<byte[]> GetBytesAsync(string path, string accept, CancellationToken cancellationToken = default) =>
+        SendAsync(path, accept, (response, token) => response.Content.ReadAsByteArrayAsync(token), cancellationToken);
+
+    private async Task<T> SendAsync<T>(string path, string accept,
+        Func<HttpResponseMessage, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
     {
         if (!Uri.TryCreate(path, UriKind.Relative, out var relative)
             || path.StartsWith('/') || path.Contains('\\')
@@ -42,26 +67,13 @@ public sealed class ApiClient
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, relative);
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
             using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
                 throw await CreateHttpErrorAsync(response, cancellationToken).ConfigureAwait(false);
 
-            try
-            {
-                var result = await response.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken)
-                    .ConfigureAwait(false);
-                if (result is null)
-                    throw new JsonException("The API returned null instead of a JSON response.");
-
-                return result;
-            }
-            catch (JsonException exception)
-            {
-                throw new ApiException(ApiErrorKind.InvalidResponse, "The API returned an invalid JSON response.",
-                    response.StatusCode, innerException: exception);
-            }
+            return await read(response, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform.Storage;
 using CompanyBrain.Client.Api;
 using CompanyBrain.Client.ViewModels;
 using CompanyBrain.Client.Views;
@@ -20,11 +21,16 @@ public partial class App : Application
         {
             var httpClient = ApiSettings.FromEnvironment().CreateHttpClient();
             var api = new ApiClient(httpClient);
-            desktop.Exit += (_, _) => httpClient.Dispose();
-            desktop.MainWindow = new MainWindow
+            var model = new MainViewModel(api);
+            var window = new MainWindow { DataContext = model };
+            // Agreement PDFs open in the platform's default PDF viewer.
+            model.OpenFile = file => window.Launcher.LaunchFileInfoAsync(file);
+            desktop.Exit += (_, _) =>
             {
-                DataContext = new MainViewModel(api),
+                httpClient.Dispose();
+                model.DocumentStore.DeleteAll();
             };
+            desktop.MainWindow = window;
         }
 
         base.OnFrameworkInitializationCompleted();
