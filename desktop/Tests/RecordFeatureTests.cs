@@ -102,6 +102,55 @@ public sealed class RecordFeatureTests
     }
 
     [TestMethod]
+    public async Task OpeningAnUnknownCustomerClearsTheOldSearchSelection()
+    {
+        using var http = CreateHttp(SampleApi);
+        var model = new MainViewModel(new ApiClient(http)) { CustomerQuery = "West Quay" };
+        model.SearchCustomersCommand.Execute(null);
+        await WaitUntilAsync(() => model.CustomerDevices.Count == 4 && !model.IsCustomerDevicesLoading);
+        Assert.AreEqual("CUST-002", model.SelectedCustomer!.CustomerId);
+
+        await model.OpenCustomerCommand.ExecuteAsync("CUST-999");
+
+        Assert.IsNull(model.SelectedCustomer);
+        Assert.IsNull(model.CurrentCustomer);
+        Assert.AreEqual("No customer with ID \"CUST-999\" was found.", model.CustomerDetailError);
+        Assert.AreEqual(1, model.CustomerResults.Count);
+    }
+
+    [TestMethod]
+    public async Task SelectedResultThatFailsToLoadIsUnselected()
+    {
+        using var http = CreateHttp(request => request.RequestUri!.AbsolutePath == "/api/v1/customers"
+            ? Task.FromResult(Json(HttpStatusCode.OK,
+                $$"""{"items":[{{CustomerJson("CUST-404", "Removed customer")}}],"total":1,"limit":20,"offset":0}"""))
+            : SampleApi(request));
+        var model = new MainViewModel(new ApiClient(http)) { CustomerQuery = "removed" };
+
+        model.SearchCustomersCommand.Execute(null);
+        await WaitUntilAsync(() => model.CustomerDetailError is not null && !model.IsCustomerDetailLoading);
+
+        Assert.IsNull(model.SelectedCustomer);
+        Assert.IsNull(model.CurrentCustomer);
+        Assert.AreEqual("No customer with ID \"CUST-404\" was found.", model.CustomerDetailError);
+    }
+
+    [TestMethod]
+    public async Task OpeningTheSelectedCustomerAgainKeepsItSelected()
+    {
+        using var http = CreateHttp(SampleApi);
+        var model = new MainViewModel(new ApiClient(http)) { CustomerQuery = "CUST-002" };
+        model.SearchCustomersCommand.Execute(null);
+        await WaitUntilAsync(() => model.CustomerDevices.Count == 4 && !model.IsCustomerDevicesLoading);
+
+        await model.OpenCustomerCommand.ExecuteAsync("CUST-002");
+
+        Assert.AreEqual("CUST-002", model.SelectedCustomer!.CustomerId);
+        Assert.AreEqual("CUST-002", model.CurrentCustomer!.CustomerId);
+        Assert.AreEqual(4, model.CustomerDevices.Count);
+    }
+
+    [TestMethod]
     public async Task EmptyOrDotDeviceIdsAreRejectedWithoutARequest()
     {
         var requests = 0;

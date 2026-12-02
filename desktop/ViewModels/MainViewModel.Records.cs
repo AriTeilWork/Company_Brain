@@ -328,6 +328,13 @@ public partial class MainViewModel
         var request = Interlocked.Increment(ref _customerRequest);
         var id = customerId?.Trim() ?? string.Empty;
 
+        // The highlighted search result must always match the record being
+        // loaded. Opening another customer (for example from a device link)
+        // clears a selection that belongs to the previous customer. Setting
+        // null never starts a new load.
+        if (SelectedCustomer is not null && SelectedCustomer.CustomerId != id)
+            SelectedCustomer = null;
+
         if (id.Length == 0 || IsDotSegment(id))
         {
             CustomerDetailError = CustomerNotFoundMessage(id);
@@ -373,6 +380,8 @@ public partial class MainViewModel
         {
             if (CurrentCustomer is null)
             {
+                // Do not leave a result highlighted next to an error.
+                SelectedCustomer = null;
                 CustomerDetailError = exception.Kind == ApiErrorKind.NotFound
                     ? CustomerNotFoundMessage(id)
                     : GetRecordErrorMessage("customer", exception);
