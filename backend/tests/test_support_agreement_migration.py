@@ -67,8 +67,8 @@ ROWS = tuple(agreement_row(*agreement) for agreement in AGREEMENTS)
 VALID = ROWS[0] | {"agreement_id": "AGR-TEST"}
 
 
-def insert_fails(engine: Engine, values: dict) -> None:
-    with pytest.raises(IntegrityError), engine.begin() as connection:
+def insert_fails(engine: Engine, values: dict, *, constraint: str | None = None) -> None:
+    with pytest.raises(IntegrityError, match=constraint), engine.begin() as connection:
         connection.execute(SupportAgreement.__table__.insert().values(values))
 
 
@@ -123,19 +123,29 @@ def verify_migration(engine: Engine) -> None:
         insert_fails(engine, VALID | {"customer_id": "UNKNOWN"})
         for field in VALID:
             blank_values = (None, b"") if field == "pdf_content" else (None,)
-            if isinstance(VALID[field], str):
-                blank_values += ("", "   ")
             for value in blank_values:
                 insert_fails(engine, VALID | {field: value})
+            if isinstance(VALID[field], str):
+                for value in ("", "   ", "\t", "\n", "\r\n", " \t\n\r\v\f "):
+                    insert_fails(
+                        engine,
+                        VALID | {field: value},
+                        constraint=f"ck_support_agreements_{field}_not_blank",
+                    )
         insert_fails(engine, VALID | {"valid_from": date(2026, 2, 1), "valid_until": date(2026, 1, 31)})
 
-        # A one-day agreement is valid: end dates are inclusive.
-        with engine.begin() as connection:
-            connection.execute(
-                SupportAgreement.__table__.insert().values(
-                    VALID | {"valid_from": date(2026, 2, 1), "valid_until": date(2026, 2, 1)}
-                )
-            )
+        # A one-day agreement and formatted text are both valid.
+        one_day = VALID | {
+            "title": " Business\tIT\r\nsupport ",
+            "support_plan": "\tBusiness\n",
+            "valid_from": date(2026, 2, 1),
+            "valid_until": date(2026, 2, 1),
+        }
+        with Session(engine) as session:
+            session.add(SupportAgreement(**one_day))
+            session.commit()
+            stored = session.get(SupportAgreement, one_day["agreement_id"])
+            assert (stored.title, stored.support_plan) == (one_day["title"], one_day["support_plan"])
 
         command.downgrade(config, PREVIOUS_REVISION)
         assert set(inspect(engine).get_table_names()) == existing_tables

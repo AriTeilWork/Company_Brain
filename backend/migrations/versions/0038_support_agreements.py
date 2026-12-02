@@ -25,10 +25,13 @@ def upgrade() -> None:
             ["customers.customer_id"],
             name="fk_support_agreements_customer_id_customers",
         ),
-        sa.CheckConstraint("trim(agreement_id) <> ''", name="ck_support_agreements_agreement_id_not_blank"),
-        sa.CheckConstraint("trim(customer_id) <> ''", name="ck_support_agreements_customer_id_not_blank"),
-        sa.CheckConstraint("trim(title) <> ''", name="ck_support_agreements_title_not_blank"),
-        sa.CheckConstraint("trim(support_plan) <> ''", name="ck_support_agreements_support_plan_not_blank"),
+        *(
+            sa.CheckConstraint(
+                f"trim({column}, ' \t\n\r\v\f') <> ''",
+                name=f"ck_support_agreements_{column}_not_blank",
+            )
+            for column in ("agreement_id", "customer_id", "title", "support_plan")
+        ),
         sa.CheckConstraint(
             "valid_until >= valid_from",
             name="ck_support_agreements_validity_period",
