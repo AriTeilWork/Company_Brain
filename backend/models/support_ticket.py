@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database.base import Base
@@ -26,6 +26,9 @@ class SupportTicket(Base):
             "resolution IS NULL OR trim(resolution) <> ''",
             name="ck_support_tickets_resolution_not_blank",
         ),
+        # Customer and device ticket histories filter by parent and sort by opened_at.
+        Index("ix_support_tickets_customer_opened_at", "customer_id", "opened_at"),
+        Index("ix_support_tickets_device_opened_at", "device_id", "opened_at"),
     )
 
     ticket_id: Mapped[str] = mapped_column(String, primary_key=True)

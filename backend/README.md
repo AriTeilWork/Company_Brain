@@ -100,6 +100,26 @@ ID, or HTTP 404 for an unknown agreement. It does not need the original sample
 files. Revision `0040_agreement_customer_index` adds the
 `(customer_id, valid_from)` index used by the customer list.
 
+## Support tickets
+
+`GET /api/v1/customers/{customer_id}/tickets` lists a customer's tickets,
+including tickets without a laptop. `GET /api/v1/devices/{device_id}/tickets`
+lists only the tickets linked to that laptop. Both are ordered by `opened_at`
+(newest first), then `ticket_id`, use the standard `items`, `total`, `limit`
+(1–100, default 20) and `offset` (non-negative, default 0) envelope, and return
+`ticket_id`, `customer_id`, `device_id`, `opened_at`, `title` and `status`.
+An existing customer or device without tickets returns an empty list; an
+unknown one returns HTTP 404.
+
+`GET /api/v1/tickets/{ticket_id}` returns every field, adding `description` and
+`resolution`, or HTTP 404. `device_id` is null for tickets without a laptop and
+`resolution` is null for unresolved tickets. `opened_at` is an ISO 8601
+timestamp with an offset; PostgreSQL returns the stored instant in UTC, so
+`2026-11-20T17:30:00+02:00` is served as `2026-11-20T15:30:00Z`. Clients
+convert it to local time for display. Revision `0043_ticket_history_indexes`
+adds the `(customer_id, opened_at)` and `(device_id, opened_at)` indexes used by
+the history lists.
+
 Stop with `Ctrl+C`. Use `--reload` only during development.
 
 ## Running tests
