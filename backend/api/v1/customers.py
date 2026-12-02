@@ -92,4 +92,3 @@ def list_customer_devices_by_id(
 
     items, total = result
     return CustomerDeviceListResponse(items=items, total=total, limit=limit, offset=offset)
-  
