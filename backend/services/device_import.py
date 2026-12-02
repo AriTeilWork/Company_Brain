@@ -76,13 +76,14 @@ def _read_records(reader: csv.DictReader) -> list[DeviceRecord]:
     seen_ids: dict[str, int] = {}
     rows = iter(reader)
     while True:
-        line = reader.line_num + 1
         try:
             row = next(rows)
         except StopIteration:
             return records
         except csv.Error as error:
+            line = reader.line_num + 1
             raise DeviceImportError(f"invalid CSV: {error}", line) from None
+        line = reader.line_num
         if None in row:
             raise DeviceImportError("row has more values than headers", line)
 

@@ -147,6 +147,21 @@ def test_invalid_csv_reports_row_and_reason(session_factory, tmp_path, content, 
     assert reason in error.value.reason
 
 
+def test_empty_line_does_not_shift_invalid_record_line_number(session_factory, tmp_path):
+    content = (
+        HEADER
+        + "LT-2000,CUST-001,Dell,Model,SERIAL-2000,Windows,Office,active\n"
+        + "\n"
+        + "LT-2001,CUST-001,Dell,,SERIAL-2001,Windows,Office,active\n"
+    )
+
+    with pytest.raises(DeviceImportError) as error:
+        run_import(session_factory, write_csv(tmp_path, content))
+
+    assert error.value.row == 4
+    assert "model is required" in error.value.reason
+
+
 def test_unknown_customer_rolls_back_updates_and_preserves_existing_devices(
     session_factory, tmp_path
 ):
