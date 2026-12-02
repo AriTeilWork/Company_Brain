@@ -2,7 +2,7 @@
 
 Avalonia UI 12.2.0, .NET 11, C#, CommunityToolkit.Mvvm, and Markdig.
 The Guides, Customers and Devices screens read their data through the API.
-The Ask screen and ticket history are still placeholders.
+The Ask screen still uses placeholder data.
 
 ## Build and run
 
@@ -53,8 +53,13 @@ for the selected customer. The Devices screen looks up one exact ID with
 `devices/{device_id}`; there is no global device search endpoint. The customer
 link on a device and the laptop links on a customer open the other record by
 its real ID. A failed or not-found lookup clears the previous record, and a late
-response never replaces a newer selection. Ticket history is shown as not
-available until its integration is delivered.
+response never replaces a newer selection.
+
+Customer and device views keep their ticket histories separate and load all
+pages from `customers/{customer_id}/tickets` and `devices/{device_id}/tickets`.
+Selecting a ticket loads `tickets/{ticket_id}` and scrolls to the details.
+Ticket timestamps are displayed in UTC, and a missing device or resolution is
+shown as “No associated laptop” or “Unresolved”.
 
 The client loads all pages of the selected customer's support agreements from
 `customers/{customer_id}/agreements` and shows the ID, title, plan and inclusive

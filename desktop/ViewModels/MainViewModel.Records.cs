@@ -61,6 +61,7 @@ public partial class MainViewModel
     public async Task LoadDeviceAsync(string? deviceId)
     {
         CancelRequest(ref _deviceCancellation);
+        DeviceTickets.Clear();
         var request = Interlocked.Increment(ref _deviceRequest);
         var id = deviceId?.Trim() ?? string.Empty;
 
@@ -102,6 +103,9 @@ public partial class MainViewModel
 
             DeviceResults.Add(device);
             CurrentDevice = device;
+            _ = DeviceTickets.LoadAsync(
+                $"devices/{Uri.EscapeDataString(id)}/tickets",
+                $"Tickets for {device.DeviceId}");
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -366,6 +370,9 @@ public partial class MainViewModel
             IsCustomerDetailLoading = false;
             agreementsLoad = LoadCustomerAgreementsAsync(customer.CustomerId);
             IsCustomerDevicesLoading = true;
+            _ = CustomerTickets.LoadAsync(
+                $"customers/{Uri.EscapeDataString(id)}/tickets",
+                $"Tickets for {customer.OrganisationName}");
 
             var devices = await Api.GetAsync<ListResponse<CustomerDevice>>(
                 $"customers/{escapedId}/devices?limit={CustomerDeviceLimit}&offset=0", cancellation.Token);
@@ -420,6 +427,7 @@ public partial class MainViewModel
         if (CancelRequest(ref _customerCancellation))
             Interlocked.Increment(ref _customerRequest);
 
+        CustomerTickets.Clear();
         CurrentCustomer = null;
         CustomerDetailError = null;
         IsCustomerDetailLoading = false;
@@ -443,7 +451,7 @@ public partial class MainViewModel
         return null;
     }
 
-    private static bool CancelRequest(ref CancellationTokenSource? field)
+    internal static bool CancelRequest(ref CancellationTokenSource? field)
     {
         var cancellation = field;
         field = null;
@@ -464,7 +472,7 @@ public partial class MainViewModel
         ? "No customer was selected."
         : $"No customer with ID \"{id}\" was found.";
 
-    private static string GetRecordErrorMessage(string record, ApiException exception) => exception.Kind switch
+    internal static string GetRecordErrorMessage(string record, ApiException exception) => exception.Kind switch
     {
         ApiErrorKind.Network => $"Cannot reach the {record} service. Check the API connection and try again.",
         ApiErrorKind.Timeout => $"The {record} request timed out. Try again.",

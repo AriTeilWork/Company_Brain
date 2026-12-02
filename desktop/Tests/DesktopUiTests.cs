@@ -73,7 +73,7 @@ public sealed class DesktopUiTests
     });
 
     [TestMethod]
-    public Task DevicesScreenStartsWithALookupPromptAndUnavailableTickets() => WithWindow((window, model) =>
+    public Task DevicesScreenStartsWithALookupPrompt() => WithWindow((window, model) =>
     {
         Assert.IsTrue(model.ShowDevicePrompt);
         Assert.IsFalse(Named<ListBox>(window, "Device results").IsEffectivelyVisible);
@@ -84,15 +84,27 @@ public sealed class DesktopUiTests
     [TestMethod]
     public Task RelatedRecordLinksNavigateInBothDirections() => WithWindow(SampleRecords, (window, model) =>
     {
+        var tickets = model.DeviceTickets;
         Click(window, Named<Button>(window, "Look up device"));
         PumpUntil(() => model.CurrentDevice is not null && !model.IsDeviceLoading);
+        PumpUntil(() => !tickets.IsTicketHistoryLoading);
         Assert.AreEqual("in_repair", model.CurrentDevice!.Status);
         Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>()
             .Any(text => text.IsEffectivelyVisible && text.Text == "EI-SAMPLE-1042"));
-        Assert.IsFalse(Named<Button>(window, "View tickets (not available yet)").IsEnabled);
+        Assert.AreEqual(2, tickets.TicketResults.Count);
+        Assert.AreEqual("HD-230", tickets.TicketResults[0].TicketId);
+        Assert.AreEqual("HD-218", tickets.TicketResults[1].TicketId);
+        Click(window, VisibleTicketButton(window, "HD-230"));
+        PumpUntil(() => tickets.CurrentTicket?.TicketId == "HD-230" && !tickets.IsTicketDetailLoading);
+        Assert.AreEqual("open", tickets.CurrentTicket!.Status);
+        Assert.AreEqual("Unresolved", tickets.CurrentTicket.ResolutionLabel);
+        Assert.AreEqual("2026-11-20 15:30 UTC", tickets.CurrentTicket.OpenedAtUtcDisplay);
+        Assert.IsFalse(window.GetVisualDescendants().OfType<TextBlock>()
+            .Any(text => text.Text?.Contains("TCK-2041", StringComparison.Ordinal) == true));
 
         Click(window, Named<Button>(window, "Device customer"));
         PumpUntil(() => model.CustomerDevices.Count == 2 && !model.IsCustomerDevicesLoading);
+        PumpUntil(() => !model.CustomerTickets.IsTicketHistoryLoading);
         Assert.IsTrue(model.IsCustomers);
         Assert.AreEqual("West Quay Accounting", model.CurrentCustomer!.OrganisationName);
 
@@ -308,6 +320,63 @@ public sealed class DesktopUiTests
         Assert.AreEqual(WindowState.Maximized, window.WindowState);
     });
 
+    [TestMethod]
+    public Task SidebarKeepsTicketHistoryAndDetailsWithTheirOwnRecord() => WithWindow(SampleRecords, (window, model) =>
+    {
+        Click(window, Named<Button>(window, "Look up device"));
+        PumpUntil(() => model.DeviceTickets.TicketResults.Count == 2);
+        Click(window, VisibleTicketButton(window, "HD-230"));
+        PumpUntil(() => model.DeviceTickets.CurrentTicket?.TicketId == "HD-230");
+
+        model.OpenCustomerCommand.Execute("CUST-003");
+        PumpUntil(() => model.CurrentCustomer?.CustomerId == "CUST-003" && model.CustomerTickets.TicketResults.Count == 1);
+        Click(window, VisibleTicketButton(window, "HD-210"));
+        PumpUntil(() => model.CustomerTickets.CurrentTicket?.TicketId == "HD-210");
+
+        Click(window, Named<Button>(window, "Devices"));
+
+        Assert.AreEqual("LT-1042", model.CurrentDevice!.DeviceId);
+        var deviceView = window.GetVisualDescendants().OfType<DevicesView>().Single();
+        var deviceTickets = deviceView.GetVisualDescendants().OfType<Button>()
+            .Where(button => button.IsEffectivelyVisible && button.Tag is string id && id.StartsWith("HD-", StringComparison.Ordinal))
+            .Select(button => (string)button.Tag!).ToArray();
+        CollectionAssert.AreEqual(new[] { "HD-230", "HD-218" }, deviceTickets);
+        Assert.IsTrue(deviceView.GetVisualDescendants().OfType<TextBlock>()
+            .Any(text => text.IsEffectivelyVisible && text.Text == "Laptop stays off with an approved charger connected directly."));
+
+        Click(window, Named<Button>(window, "Customers"));
+        Assert.IsTrue(VisibleTicketButton(window, "HD-210").IsEffectivelyVisible);
+        Assert.AreEqual("HD-210", model.CustomerTickets.CurrentTicket?.TicketId);
+    });
+
+    [TestMethod]
+    public Task OpeningATicketScrollsItsDetailsIntoView() => WithWindow(request =>
+    {
+        if (request.RequestUri!.AbsolutePath != "/api/v1/devices/LT-1042/tickets")
+            return SampleRecords(request);
+
+        var ids = new[] { "HD-230" }.Concat(Enumerable.Range(1, 24).Select(number => $"HD-{number}"));
+        var items = string.Join(",", ids.Select(id =>
+            $$"""{"ticket_id":"{{id}}","customer_id":"CUST-002","device_id":"LT-1042","opened_at":"2026-11-20T15:30:00Z","title":"Example ticket","status":"open"}"""));
+        return Json($$"""{"items":[{{items}}],"total":25,"limit":100,"offset":0}""");
+    }, (window, model) =>
+    {
+        Click(window, Named<Button>(window, "Look up device"));
+        PumpUntil(() => model.DeviceTickets.TicketResults.Count == 25);
+
+        Click(window, VisibleTicketButton(window, "HD-230"));
+
+        PumpUntil(() => model.DeviceTickets.CurrentTicket?.TicketId == "HD-230");
+        var detail = window.GetVisualDescendants().OfType<TextBlock>()
+            .Single(text => text.IsEffectivelyVisible && text.Text == "Laptop stays off with an approved charger connected directly.");
+        var scroll = detail.GetVisualAncestors().OfType<ScrollViewer>().First();
+        PumpUntil(() => detail.TranslatePoint(default, scroll) is { } position
+            && position.Y >= 0 && position.Y < scroll.Viewport.Height);
+    });
+
+    private static Button VisibleTicketButton(MainWindow window, string ticketId) => window.GetVisualDescendants()
+        .OfType<Button>().Single(button => button.IsEffectivelyVisible && Equals(button.Tag, ticketId));
+
     private static Task WithWindow(Action<MainWindow, MainViewModel> check) =>
         WithWindow(new NoRequestsHandler(), check);
 
@@ -362,13 +431,13 @@ public sealed class DesktopUiTests
         Assert.IsTrue(condition(), "The record request did not complete in time.");
     }
 
+    private static HttpResponseMessage Json(string body) => new(System.Net.HttpStatusCode.OK)
+    {
+        Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+    };
+
     private static HttpResponseMessage SampleRecords(HttpRequestMessage request)
     {
-        static HttpResponseMessage Json(string body) => new(System.Net.HttpStatusCode.OK)
-        {
-            Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
-        };
-
         const string device = """
             "manufacturer":"Dell","model":"Latitude 5450","operating_system":"Windows 11 Pro","site":"Central Office"
             """;
@@ -377,7 +446,15 @@ public sealed class DesktopUiTests
             "/api/v1/devices/LT-1042" => Json($$$"""{"device_id":"LT-1042",{{{device}}},"serial_number":"EI-SAMPLE-1042","status":"in_repair","customer":{"customer_id":"CUST-002","organisation_name":"West Quay Accounting"}}"""),
             "/api/v1/devices/LT-1043" => Json($$$"""{"device_id":"LT-1043",{{{device}}},"serial_number":"EI-SAMPLE-1043","status":"in_use","customer":{"customer_id":"CUST-002","organisation_name":"West Quay Accounting"}}"""),
             "/api/v1/customers/CUST-002" => Json("""{"customer_id":"CUST-002","organisation_name":"West Quay Accounting","support_email":"it@westquay.example","site":"Central Office"}"""),
+            "/api/v1/customers/CUST-003" => Json("""{"customer_id":"CUST-003","organisation_name":"Northside School","support_email":"it@example.test","site":"School"}"""),
+            "/api/v1/customers/CUST-003/devices" => Json("""{"items":[],"total":0,"limit":100,"offset":0}"""),
+            "/api/v1/customers/CUST-003/tickets" => Json("""{"items":[{"ticket_id":"HD-210","customer_id":"CUST-003","device_id":null,"opened_at":"2026-11-03T08:10:00Z","title":"Sign-in problem","status":"resolved"}],"total":1,"limit":100,"offset":0}"""),
+            "/api/v1/tickets/HD-210" => Json("""{"ticket_id":"HD-210","customer_id":"CUST-003","device_id":null,"opened_at":"2026-11-03T08:10:00Z","title":"Sign-in problem","status":"resolved","description":"Account access failed","resolution":"Account access restored"}"""),
             "/api/v1/customers/CUST-002/devices" => Json($$"""{"items":[{"device_id":"LT-1042",{{device}},"serial_number":"EI-SAMPLE-1042","status":"in_repair"},{"device_id":"LT-1043",{{device}},"serial_number":"EI-SAMPLE-1043","status":"in_use"}],"total":2,"limit":100,"offset":0}"""),
+            "/api/v1/devices/LT-1042/tickets" => Json("""{"items":[{"ticket_id":"HD-230","customer_id":"CUST-002","device_id":"LT-1042","opened_at":"2026-11-20T17:30:00+02:00","title":"Laptop fails on Friday evening","status":"open"},{"ticket_id":"HD-218","customer_id":"CUST-002","device_id":"LT-1042","opened_at":"2026-11-13T14:05:00+02:00","title":"Laptop will not start","status":"resolved"}],"total":2,"limit":100,"offset":0}"""),
+            "/api/v1/devices/LT-1043/tickets" => Json("""{"items":[],"total":0,"limit":100,"offset":0}"""),
+            "/api/v1/customers/CUST-002/tickets" => Json("""{"items":[{"ticket_id":"HD-230","customer_id":"CUST-002","device_id":"LT-1042","opened_at":"2026-11-20T17:30:00+02:00","title":"Laptop fails on Friday evening","status":"open"},{"ticket_id":"HD-218","customer_id":"CUST-002","device_id":"LT-1042","opened_at":"2026-11-13T14:05:00+02:00","title":"Laptop will not start","status":"resolved"}],"total":2,"limit":100,"offset":0}"""),
+            "/api/v1/tickets/HD-230" => Json("""{"ticket_id":"HD-230","customer_id":"CUST-002","device_id":"LT-1042","opened_at":"2026-11-20T17:30:00+02:00","title":"Laptop fails on Friday evening","status":"open","description":"Laptop stays off with an approved charger connected directly.","resolution":null}"""),
             "/api/v1/customers/CUST-002/agreements" => Json("""{"items":[{"agreement_id":"AGR-002-2026B","customer_id":"CUST-002","title":"Premium IT support","support_plan":"Premium","valid_from":"2026-10-01","valid_until":"2027-09-30","pdf_url":"/api/v1/agreements/AGR-002-2026B/pdf"},{"agreement_id":"AGR-002-2026A","customer_id":"CUST-002","title":"Business IT support","support_plan":"Business","valid_from":"2026-01-01","valid_until":"2026-09-30","pdf_url":"/api/v1/agreements/AGR-002-2026A/pdf"}],"total":2,"limit":100,"offset":0}"""),
             "/api/v1/agreements/AGR-002-2026A/pdf" => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {

@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:CompanyBrain.Client.ViewModels" xmlns:api="using:CompanyBrain.Client.Api"
+             xmlns:views="using:CompanyBrain.Client.Views"
              x:Class="CompanyBrain.Client.Views.DevicesView" x:DataType="vm:MainViewModel">
     <Grid Margin="26,38,26,39" RowDefinitions="Auto,24,Auto,30,*">
         <TextBlock Classes="pageTitle" Text="Devices" />
@@ -58,18 +59,14 @@
                                     <Border Classes="tableRow"><Grid ColumnDefinitions="2*,3*"><TextBlock Classes="tableLabel" Text="Operating system" /><TextBlock Grid.Column="1" Text="{Binding CurrentDevice.OperatingSystem}" FontSize="19" /></Grid></Border>
                                     <Border Classes="tableRow"><Grid ColumnDefinitions="2*,3*"><TextBlock Classes="tableLabel" Text="Site" /><TextBlock Grid.Column="1" Text="{Binding CurrentDevice.Site}" FontSize="19" /></Grid></Border>
                                     <Border Classes="tableRow"><Grid ColumnDefinitions="2*,3*"><TextBlock Classes="tableLabel" Text="Status" /><TextBlock Grid.Column="1" Text="{Binding CurrentDevice.Status}" FontSize="19" /></Grid></Border>
-                                    <Border Classes="tableRow" BorderThickness="0"><Grid ColumnDefinitions="2*,3*">
-                                        <TextBlock Classes="tableLabel" Text="Support tickets" />
-                                        <TextBlock Grid.Column="1" Text="Ticket history is not available in the client yet." Classes="muted" FontSize="19" TextWrapping="Wrap" />
-                                    </Grid></Border>
                                 </StackPanel>
                             </Border>
+                            <views:TicketHistoryPanel DataContext="{Binding DeviceTickets}" />
                             <Border Classes="card" Padding="12,10,12,26" Margin="0,24,0,0">
                                 <StackPanel Spacing="18">
                                     <TextBlock Classes="sectionTitle" Text="Related actions" />
                                     <WrapPanel Orientation="Horizontal">
                                         <Button Content="Open customer" Command="{Binding OpenCustomerCommand}" CommandParameter="{Binding CurrentDevice.Customer.CustomerId}" Margin="0,0,16,0" />
-                                        <Button Content="View tickets" IsEnabled="False" ToolTip.Tip="Ticket history is not available in the client yet." AutomationProperties.Name="View tickets (not available yet)" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
