@@ -83,6 +83,43 @@ All remaining terms must match after stemming and stop-word removal.
 `alembic upgrade head` applies the GIN index in revision `0046_guide_search`.
 Set `COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1` to test it against PostgreSQL.
 
+## Support agreements
+
+`GET /api/v1/customers/{customer_id}/agreements` lists every agreement of a
+customer, including historical ones, ordered by `valid_from` (newest first) and
+then `agreement_id`. Each item has `agreement_id`, `customer_id`, `title`,
+`support_plan`, `valid_from`, `valid_until` and a relative `pdf_url`. Validity
+dates are inclusive. The list uses the standard `items`, `total`, `limit` (1–100,
+default 20) and `offset` (non-negative, default 0) envelope and reads only
+metadata, never PDF bytes. An existing customer without agreements returns an
+empty list; an unknown customer returns HTTP 404.
+
+`GET /api/v1/agreements/{agreement_id}/pdf` returns the stored PDF unchanged with
+`Content-Type: application/pdf` and an inline filename based on the agreement
+ID, or HTTP 404 for an unknown agreement. It does not need the original sample
+files. Revision `0040_agreement_customer_index` adds the
+`(customer_id, valid_from)` index used by the customer list.
+
+## Support tickets
+
+`GET /api/v1/customers/{customer_id}/tickets` lists a customer's tickets,
+including tickets without a laptop. `GET /api/v1/devices/{device_id}/tickets`
+lists only the tickets linked to that laptop. Both are ordered by `opened_at`
+(newest first), then `ticket_id`, use the standard `items`, `total`, `limit`
+(1–100, default 20) and `offset` (non-negative, default 0) envelope, and return
+`ticket_id`, `customer_id`, `device_id`, `opened_at`, `title` and `status`.
+An existing customer or device without tickets returns an empty list; an
+unknown one returns HTTP 404.
+
+`GET /api/v1/tickets/{ticket_id}` returns every field, adding `description` and
+`resolution`, or HTTP 404. `device_id` is null for tickets without a laptop and
+`resolution` is null for unresolved tickets. `opened_at` is an ISO 8601
+timestamp with an offset; PostgreSQL returns the stored instant in UTC, so
+`2026-11-20T17:30:00+02:00` is served as `2026-11-20T15:30:00Z`. Clients
+convert it to local time for display. Revision `0043_ticket_history_indexes`
+adds the `(customer_id, opened_at)` and `(device_id, opened_at)` indexes used by
+the history lists.
+
 Stop with `Ctrl+C`. Use `--reload` only during development.
 
 ## Running tests
@@ -193,6 +230,15 @@ than `valid_from`. The original PDF is stored unchanged in the required
 `pdf_content` column (PostgreSQL `BYTEA`), which rejects empty documents.
 The ORM defers loading it until it is accessed. Reverting the revision drops
 only the support agreement table.
+Revision `0041_support_tickets` adds `support_tickets`, keyed by the supplied
+string `ticket_id` from `support-tickets.json`. Each ticket requires a customer
+(`customer_id` references `customers.customer_id`), an `opened_at` timestamp,
+a title, a description and a status. `device_id` is optional and references
+`devices.device_id`; account or password tickets have none. `resolution` is
+null for unresolved tickets and otherwise cannot be blank. `opened_at` is
+timezone-aware (`timestamptz`): PostgreSQL stores the instant, so a source
+time such as `2026-11-20T17:30:00+02:00` keeps its meaning. Status strings are
+kept exactly as supplied. Reverting the revision drops only the ticket table.
 Migrations are manual and do not run during API startup.
 
 ## Import sample data

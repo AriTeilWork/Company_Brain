@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import CheckConstraint, Date, ForeignKey, LargeBinary, String, Text
+from sqlalchemy import CheckConstraint, Date, ForeignKey, Index, LargeBinary, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database.base import Base
@@ -30,6 +30,8 @@ class SupportAgreement(Base):
             "length(pdf_content) > 0",
             name="ck_support_agreements_pdf_content_not_empty",
         ),
+        # Customer agreement lists filter by customer and sort by validity start.
+        Index("ix_support_agreements_customer_valid_from", "customer_id", "valid_from"),
     )
 
     agreement_id: Mapped[str] = mapped_column(String, primary_key=True)
