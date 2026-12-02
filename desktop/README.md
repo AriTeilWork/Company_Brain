@@ -1,8 +1,8 @@
 # Company Brain desktop
 
 Avalonia UI 12.2.0, .NET 11, C#, CommunityToolkit.Mvvm, and Markdig.
-The Guides screen searches and reads current published guides through the API.
-Other screens still include sample data and mockup behavior.
+The Guides, Customers and Devices screens read their data through the API.
+The Ask screen and the agreement/ticket actions are still placeholders.
 
 ## Build and run
 
@@ -46,6 +46,15 @@ The Guides screen requests `guides?q=...&limit=...&offset=...` and
 current published-guide endpoints. Markdown is rendered in the client; internal
 guide links stay in the reader, and only HTTPS external links are opened by the
 platform.
+
+The Customers screen requests `customers?q=...&limit=...&offset=...`, then
+`customers/{customer_id}` and `customers/{customer_id}/devices?limit=100&offset=0`
+for the selected customer. The Devices screen looks up one exact ID with
+`devices/{device_id}`; there is no global device search endpoint. The customer
+link on a device and the laptop links on a customer open the other record by
+its real ID. A failed or not-found lookup clears the previous record, and a late
+response never replaces a newer selection. Agreements and ticket history are
+shown as not available until their integrations are delivered.
 
 ## Tests
 

@@ -15,7 +15,10 @@ public sealed class MainViewModelTests
         Assert.IsFalse(model.IsGuides);
         Assert.IsFalse(model.IsAsk);
         Assert.IsFalse(model.HasNotice);
-        Assert.IsNotNull(model.SelectedDevice);
+        Assert.IsNull(model.CurrentDevice);
+        Assert.IsTrue(model.ShowDevicePrompt);
+        Assert.IsNull(model.CurrentCustomer);
+        Assert.IsTrue(model.ShowCustomerSearchPrompt);
     }
 
     [TestMethod]

@@ -51,6 +51,7 @@ public sealed class DesktopUiTests
 
     [TestMethod]
     [DataRow("Devices", "Search devices", "LT-1028")]
+    [DataRow("Customers", "Search customers", "West Quay")]
     [DataRow("Support guides", "Search support guides", "after hours")]
     [DataRow("Ask", "Question for Company Brain", "Where is the loan laptop?")]
     public Task TextInputUpdatesItsBoundValue(string screen, string field, string text) => WithWindow((window, model) =>
@@ -65,40 +66,57 @@ public sealed class DesktopUiTests
         Assert.AreEqual(text, screen switch
         {
             "Devices" => model.DeviceQuery,
+            "Customers" => model.CustomerQuery,
             "Support guides" => model.GuideQuery,
             _ => model.Question,
         });
     });
 
     [TestMethod]
-    public Task SelectingAnotherDeviceUpdatesDetailsAndHidesTheMissingTicketLink() => WithWindow((window, model) =>
+    public Task DevicesScreenStartsWithALookupPromptAndUnavailableTickets() => WithWindow((window, model) =>
     {
-        var results = Named<ListBox>(window, "Device results");
-        var view = window.GetVisualDescendants().OfType<DevicesView>().Single();
-        var ticketLink = view.GetVisualDescendants().OfType<Button>()
-            .Single(button => button.Classes.Contains("link") && Equals(button.CommandParameter, "Tickets"));
-        Assert.IsTrue(ticketLink.IsEffectivelyVisible);
-        Click(window, results.ContainerFromIndex(1)!);
-
-        Assert.AreEqual(model.Devices[1], results.SelectedItem);
-        Assert.AreEqual(model.Devices[1], model.SelectedDevice);
-        Assert.IsFalse(ticketLink.IsEffectivelyVisible);
-        Assert.IsTrue(view.GetVisualDescendants().OfType<TextBlock>()
-            .Any(text => text.Text == model.Devices[1].SerialNumber));
+        Assert.IsTrue(model.ShowDevicePrompt);
+        Assert.IsFalse(Named<ListBox>(window, "Device results").IsEffectivelyVisible);
+        Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>()
+            .Any(text => text.IsEffectivelyVisible && text.Text == "Enter an exact device ID to look up a laptop."));
     });
 
     [TestMethod]
-    public Task RelatedRecordLinksNavigateInBothDirections() => WithWindow((window, model) =>
+    public Task RelatedRecordLinksNavigateInBothDirections() => WithWindow(SampleRecords, (window, model) =>
     {
-        Click(window, ActionButton(window, "Open customer"));
+        Click(window, Named<Button>(window, "Look up device"));
+        PumpUntil(() => model.CurrentDevice is not null && !model.IsDeviceLoading);
+        Assert.AreEqual("in_repair", model.CurrentDevice!.Status);
+        Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>()
+            .Any(text => text.IsEffectivelyVisible && text.Text == "EI-SAMPLE-1042"));
+        Assert.IsFalse(Named<Button>(window, "View tickets (not available yet)").IsEnabled);
+
+        Click(window, Named<Button>(window, "Device customer"));
+        PumpUntil(() => model.CustomerDevices.Count == 2 && !model.IsCustomerDevicesLoading);
         Assert.IsTrue(model.IsCustomers);
+        Assert.AreEqual("West Quay Accounting", model.CurrentCustomer!.OrganisationName);
 
         var deviceLink = window.GetVisualDescendants().OfType<CustomersView>().Single()
-            .GetVisualDescendants().OfType<Button>().Single(button => Equals(button.CommandParameter, "Devices"));
+            .GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Tag, "LT-1043"));
         Click(window, deviceLink);
+        PumpUntil(() => model.CurrentDevice?.DeviceId == "LT-1043" && !model.IsDeviceLoading);
 
         Assert.IsTrue(model.IsDevices);
+        Assert.AreEqual("LT-1043", model.DeviceQuery);
         Assert.IsTrue(window.GetVisualDescendants().OfType<DevicesView>().Single().IsEffectivelyVisible);
+    });
+
+    [TestMethod]
+    public Task CustomersViewShowsSearchPromptAndPaginationControls() => WithWindow((window, model) =>
+    {
+        Click(window, Named<Button>(window, "Customers"));
+
+        Assert.IsTrue(Named<TextBox>(window, "Search customers").IsEffectivelyVisible);
+        Assert.IsFalse(Named<Button>(window, "Previous customer results page").IsEnabled);
+        Assert.IsFalse(Named<Button>(window, "Next customer results page").IsEnabled);
+        Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>()
+            .Any(text => text.IsEffectivelyVisible && text.Text == "Search by customer ID or organisation name."));
+        Assert.IsNull(model.CurrentCustomer);
     });
 
     [TestMethod]
@@ -204,9 +222,6 @@ public sealed class DesktopUiTests
     });
 
     [TestMethod]
-    [DataRow("Devices", "Search", "Search is a placeholder")]
-    [DataRow("Devices", "Tickets", "Ticket details are a placeholder")]
-    [DataRow("Customers", "PDF", "document preview placeholder")]
     [DataRow("Ask", "Ask", "sample answer")]
     public Task PlaceholderActionsShowADismissibleNotice(string screen, string action, string expected) => WithWindow((window, model) =>
     {
@@ -262,9 +277,16 @@ public sealed class DesktopUiTests
         Assert.AreEqual(WindowState.Maximized, window.WindowState);
     });
 
-    private static Task WithWindow(Action<MainWindow, MainViewModel> check) => _session.Dispatch(() =>
+    private static Task WithWindow(Action<MainWindow, MainViewModel> check) =>
+        WithWindow(new NoRequestsHandler(), check);
+
+    private static Task WithWindow(
+        Func<HttpRequestMessage, HttpResponseMessage> respond, Action<MainWindow, MainViewModel> check) =>
+        WithWindow(new StubHandler(respond), check);
+
+    private static Task WithWindow(HttpMessageHandler handler, Action<MainWindow, MainViewModel> check) => _session.Dispatch(() =>
     {
-        using var http = new HttpClient(new NoRequestsHandler()) { BaseAddress = new Uri(ApiSettings.DefaultBaseUrl) };
+        using var http = new HttpClient(handler) { BaseAddress = new Uri(ApiSettings.DefaultBaseUrl) };
         var model = new MainViewModel(new ApiClient(http));
         var window = new MainWindow { DataContext = model };
         try
@@ -293,6 +315,46 @@ public sealed class DesktopUiTests
         window.MouseDown(point, MouseButton.Left);
         window.MouseUp(point, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
+    }
+
+    // Runs dispatcher jobs until an API response has been applied to the view model.
+    private static void PumpUntil(Func<bool> condition)
+    {
+        var timeout = DateTime.UtcNow.AddSeconds(2);
+        while (!condition() && DateTime.UtcNow < timeout)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+
+        Dispatcher.UIThread.RunJobs();
+        Assert.IsTrue(condition(), "The record request did not complete in time.");
+    }
+
+    private static HttpResponseMessage SampleRecords(HttpRequestMessage request)
+    {
+        static HttpResponseMessage Json(string body) => new(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+        };
+
+        const string device = """
+            "manufacturer":"Dell","model":"Latitude 5450","operating_system":"Windows 11 Pro","site":"Central Office"
+            """;
+        return request.RequestUri!.AbsolutePath switch
+        {
+            "/api/v1/devices/LT-1042" => Json($$$"""{"device_id":"LT-1042",{{{device}}},"serial_number":"EI-SAMPLE-1042","status":"in_repair","customer":{"customer_id":"CUST-002","organisation_name":"West Quay Accounting"}}"""),
+            "/api/v1/devices/LT-1043" => Json($$$"""{"device_id":"LT-1043",{{{device}}},"serial_number":"EI-SAMPLE-1043","status":"in_use","customer":{"customer_id":"CUST-002","organisation_name":"West Quay Accounting"}}"""),
+            "/api/v1/customers/CUST-002" => Json("""{"customer_id":"CUST-002","organisation_name":"West Quay Accounting","support_email":"it@westquay.example","site":"Central Office"}"""),
+            "/api/v1/customers/CUST-002/devices" => Json($$"""{"items":[{"device_id":"LT-1042",{{device}},"serial_number":"EI-SAMPLE-1042","status":"in_repair"},{"device_id":"LT-1043",{{device}},"serial_number":"EI-SAMPLE-1043","status":"in_use"}],"total":2,"limit":100,"offset":0}"""),
+            _ => new HttpResponseMessage(System.Net.HttpStatusCode.NotFound),
+        };
+    }
+
+    private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(respond(request));
     }
 
     private sealed class NoRequestsHandler : HttpMessageHandler
