@@ -366,7 +366,8 @@ The customer must exist, and a given laptop must exist and belong to that same
 customer (`ticket_reference_error` in `services/ticket_import.py`). The whole
 file is validated before anything is written. Tickets are upserted by
 `ticket_id`, and tickets missing from the file are kept. An error reports the
-record position and ticket ID, and nothing is saved.
+record position and ticket ID, and nothing is saved. A missing or unreadable
+file is reported as an import error, not a traceback.
 
 ```text
 Ticket import complete: 9 created, 0 updated, 0 unchanged.

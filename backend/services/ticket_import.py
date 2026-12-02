@@ -77,14 +77,14 @@ def read_tickets(path: Path) -> list[tuple[int, TicketRecord]]:
             data = json.load(file)
     except FileNotFoundError:
         raise TicketImportError(f"ticket file not found: {path}") from None
-    except PermissionError:
-        raise TicketImportError(f"ticket file is not readable: {path}") from None
-    except IsADirectoryError:
-        raise TicketImportError(f"ticket path is a directory: {path}") from None
     except UnicodeDecodeError:
         raise TicketImportError("ticket file is not valid UTF-8") from None
     except json.JSONDecodeError as error:
         raise TicketImportError(f"invalid JSON at line {error.lineno}, column {error.colno}: {error.msg}") from None
+    except OSError as error:
+        # Any other file problem (permissions, a directory, a locked or broken
+        # file) becomes a clean import error instead of a traceback.
+        raise TicketImportError(f"ticket file could not be read: {path}: {error.strerror or error}") from None
 
     if not isinstance(data, list):
         raise TicketImportError("ticket file must contain a JSON array of tickets")

@@ -233,6 +233,47 @@ def test_missing_file_is_reported(tmp_path):
         read_tickets(tmp_path / "missing.json")
 
 
+def test_directory_instead_of_a_file_is_reported(tmp_path):
+    (tmp_path / "tickets.json").mkdir()
+
+    with pytest.raises(TicketImportError, match="ticket file could not be read"):
+        read_tickets(tmp_path / "tickets.json")
+
+
+@pytest.mark.parametrize(
+    "error",
+    [PermissionError(13, "Permission denied"), OSError(5, "Input/output error")],
+    ids=["permission", "other-os-error"],
+)
+def test_unreadable_file_is_reported_without_a_traceback(tmp_path, monkeypatch, error):
+    path = write_tickets(tmp_path, [])
+
+    def broken_open(self, *args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(Path, "open", broken_open)
+
+    with pytest.raises(TicketImportError) as raised:
+        read_tickets(path)
+    assert str(raised.value) == f"ticket file could not be read: {path}: {error.strerror}"
+
+
+def test_command_reports_unreadable_file_cleanly(session_factory, tmp_path, monkeypatch, capsys):
+    use_test_database(monkeypatch, session_factory)
+    path = write_tickets(tmp_path, [])
+
+    def broken_open(self, *args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "open", broken_open)
+
+    assert command.main([str(path)]) == 1
+    assert capsys.readouterr().err.strip() == (
+        f"Ticket import failed: ticket file could not be read: {path}: Permission denied. "
+        "No changes were saved."
+    )
+
+
 def test_reference_check_is_reusable_on_its_own():
     customers = {"CUST-001", "CUST-002"}
     owners = {"LT-1031": "CUST-001"}
