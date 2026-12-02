@@ -60,11 +60,16 @@ The selected customer's support agreements come from
 `customers/{customer_id}/agreements?limit=100&offset=0` and show the ID, title,
 plan and inclusive validity dates. **Open PDF** downloads
 `agreements/{agreement_id}/pdf` for that row (`ApiClient.GetBytesAsync`), checks
-that it is a PDF, saves it under the temporary folder `CompanyBrain/agreements`
-with a sanitised name plus a random suffix, and opens it in the platform's default
-PDF viewer through the window launcher. Files older than one day are deleted
-before each download, and the rest when the app exits (a file still open in a
-viewer is removed on a later run). A download started for one customer never
+that it is a PDF, saves it with a sanitised name plus a random suffix, and opens
+it in the platform's default PDF viewer through the window launcher. Files are
+kept in the current user's private application-data folder
+(`%LOCALAPPDATA%\CompanyBrain\agreements` on Windows,
+`~/.local/share/CompanyBrain/agreements` on Linux), never in a shared temp folder;
+on Unix the folders are `0700` and the files `0600`. Each running client uses its
+own instance subfolder. Files older than one day are deleted before each
+download, and the app removes only its own instance folder when it exits, so
+another running client keeps its documents (a file still open in a viewer is
+removed on a later run). A download started for one customer never
 opens after switching to another. Download, save or viewer failures show an
 error with **Retry** and leave the customer screen usable.
 

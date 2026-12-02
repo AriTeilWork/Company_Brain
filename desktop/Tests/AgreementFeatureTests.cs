@@ -73,7 +73,8 @@ public sealed class AgreementFeatureTests
         CollectionAssert.AreEqual(Pdf("AGR-002-2026B"), File.ReadAllBytes(opened[1].FullName));
         StringAssert.StartsWith(opened[0].Name, "AGR-002-2026A-");
         Assert.AreEqual(".pdf", opened[0].Extension);
-        Assert.AreEqual(Path.GetFullPath(_documents), opened[0].DirectoryName);
+        Assert.AreEqual(Path.GetFullPath(_documents), opened[0].Directory!.Parent!.FullName);
+        Assert.AreEqual(opened[0].DirectoryName, opened[1].DirectoryName);
         Assert.IsNull(model.AgreementPdfError);
         Assert.IsFalse(model.IsOpeningAgreementPdf);
     }
@@ -112,7 +113,7 @@ public sealed class AgreementFeatureTests
         Assert.AreEqual("CUST-001", model.CurrentCustomer!.CustomerId);
         Assert.IsNull(model.OpeningAgreementId);
         Assert.IsNull(model.AgreementPdfError);
-        Assert.IsFalse(Directory.Exists(_documents) && Directory.EnumerateFiles(_documents).Any());
+        Assert.IsFalse(Directory.Exists(_documents) && Directory.EnumerateFiles(_documents, "*", SearchOption.AllDirectories).Any());
     }
 
     [TestMethod]
@@ -270,7 +271,7 @@ public sealed class AgreementFeatureTests
         Assert.AreEqual(expected, AgreementDocumentStore.SafeFileName(agreementId));
 
     [TestMethod]
-    public void OldDocumentsAreCleanedUpAndNewOnesStayInTheFolder()
+    public void OldDocumentsAreCleanedUpAndNewOnesStayInTheInstanceFolder()
     {
         var store = new AgreementDocumentStore(_documents);
         var old = store.Save("AGR-OLD", Pdf("AGR-OLD"));
@@ -280,10 +281,71 @@ public sealed class AgreementFeatureTests
 
         Assert.IsFalse(File.Exists(old.FullName));
         Assert.IsTrue(File.Exists(fresh.FullName));
-        Assert.AreEqual(Path.GetFullPath(_documents), fresh.DirectoryName);
+        Assert.AreEqual(store.DirectoryPath, fresh.DirectoryName);
+        Assert.AreEqual(Path.GetFullPath(_documents), Path.GetDirectoryName(store.DirectoryPath));
 
         store.DeleteAll();
         Assert.IsFalse(File.Exists(fresh.FullName));
+        Assert.IsFalse(Directory.Exists(store.DirectoryPath));
+    }
+
+    [TestMethod]
+    public void ExitingOneInstanceKeepsAnotherInstancesDocuments()
+    {
+        var first = new AgreementDocumentStore(_documents);
+        var second = new AgreementDocumentStore(_documents);
+        var firstFile = first.Save("AGR-002-2026A", Pdf("AGR-002-2026A"));
+        var secondFile = second.Save("AGR-002-2026B", Pdf("AGR-002-2026B"));
+
+        first.DeleteAll();
+
+        Assert.IsFalse(File.Exists(firstFile.FullName));
+        Assert.IsTrue(File.Exists(secondFile.FullName));
+        Assert.AreNotEqual(first.DirectoryPath, second.DirectoryPath);
+    }
+
+    [TestMethod]
+    public void OnlyOldFilesAreRemovedFromOtherInstanceFolders()
+    {
+        var crashed = new AgreementDocumentStore(_documents);
+        var running = new AgreementDocumentStore(_documents);
+        var abandoned = crashed.Save("AGR-OLD", Pdf("AGR-OLD"));
+        File.SetLastWriteTimeUtc(abandoned.FullName, DateTime.UtcNow - TimeSpan.FromDays(2));
+        var recent = running.Save("AGR-RECENT", Pdf("AGR-RECENT"));
+
+        new AgreementDocumentStore(_documents).Save("AGR-NEW", Pdf("AGR-NEW"));
+
+        Assert.IsFalse(File.Exists(abandoned.FullName));
+        Assert.IsFalse(Directory.Exists(crashed.DirectoryPath));
+        Assert.IsTrue(File.Exists(recent.FullName));
+    }
+
+    [TestMethod]
+    public void DefaultFolderIsPerUserAppDataNotSharedTemp()
+    {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var store = new AgreementDocumentStore();
+
+        Assert.AreEqual(Path.GetFullPath(Path.Combine(localAppData, "CompanyBrain", "agreements")), store.RootPath);
+        Assert.AreEqual(store.RootPath, Path.GetDirectoryName(store.DirectoryPath));
+    }
+
+    [TestMethod]
+    public void OnUnixFoldersAndFilesAreReadableOnlyByTheCurrentUser()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("Unix permissions; on Windows the per-user AppData folder is private.");
+            return;
+        }
+
+        var store = new AgreementDocumentStore(_documents);
+        var file = store.Save("AGR-002-2026B", Pdf("AGR-002-2026B"));
+
+        const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        Assert.AreEqual(Private, File.GetUnixFileMode(store.RootPath));
+        Assert.AreEqual(Private, File.GetUnixFileMode(store.DirectoryPath));
+        Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file.FullName));
     }
 
     [TestMethod]
