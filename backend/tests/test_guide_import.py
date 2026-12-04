@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 from commands import import_guides as command
 from database.session import get_session
 from main import app
+from models.source_passage import GuidePassage
 from models.support_guide import SupportGuideRevision
 from services.guide_import import GuideImportError, import_guides
 from services.guide_service import guide_reference_date
@@ -26,6 +27,7 @@ def factory() -> Iterator[sessionmaker[Session]]:
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
     SupportGuideRevision.__table__.create(engine)
+    GuidePassage.__table__.create(engine)
     yield sessionmaker(bind=engine)
     engine.dispose()
 

@@ -38,6 +38,8 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         get_engine().dispose()
 
+    for warning in result.warnings:
+        print(f"Warning: {warning}", file=sys.stderr)
     print(
         f"Agreement import complete: {result.created} created, "
         f"{result.updated} updated, {result.unchanged} unchanged."

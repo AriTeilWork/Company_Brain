@@ -11,6 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from commands import import_agreements as command
 from models.customer import Customer
+from models.source_passage import AgreementPassage
 from models.support_agreement import SupportAgreement
 from services.agreement_import import AgreementImportError, import_agreements
 
@@ -42,6 +43,7 @@ def session_factory() -> Iterator[sessionmaker[Session]]:
     )
     Customer.__table__.create(engine)
     SupportAgreement.__table__.create(engine)
+    AgreementPassage.__table__.create(engine)
     with Session(engine) as session:
         session.add_all(
             Customer(

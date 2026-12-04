@@ -1,7 +1,7 @@
 """Read the support agreement index and its PDFs, then upsert them by agreement_id."""
 
 import csv
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from datetime import date
 from io import BytesIO
 from pathlib import Path
@@ -10,10 +10,11 @@ from typing import TextIO
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError, PyPdfError
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from models.customer import Customer
 from models.support_agreement import SupportAgreement
+from services.source_passage_service import replace_agreement_passages
 
 AGREEMENT_INDEX_HEADERS = (
     "agreement_id",
@@ -53,6 +54,7 @@ class AgreementImportResult:
     created: int
     updated: int
     unchanged: int
+    warnings: list[str] = field(default_factory=list)
 
 
 def read_agreement_pack(pack_root: Path, index_path: Path) -> list[tuple[int, AgreementRecord]]:
@@ -183,6 +185,7 @@ def upsert_agreements(
     Every customer reference is checked before writing. Agreements that are not
     in the index are left untouched.
     """
+    session.flush()
     customer_ids = {record.customer_id for _, record in records}
     known_customers = set(
         session.scalars(select(Customer.customer_id).where(Customer.customer_id.in_(customer_ids)))
@@ -195,28 +198,39 @@ def upsert_agreements(
     existing = {
         agreement.agreement_id: agreement
         for agreement in session.scalars(
-            select(SupportAgreement).where(SupportAgreement.agreement_id.in_(ids))
+            select(SupportAgreement)
+            .options(undefer(SupportAgreement.pdf_content))
+            .where(SupportAgreement.agreement_id.in_(ids))
+            .order_by(SupportAgreement.agreement_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
     }
     created = updated = unchanged = 0
+    imported: list[SupportAgreement] = []
     for _, record in records:
         agreement = existing.get(record.agreement_id)
         if agreement is None:
-            session.add(SupportAgreement(**record.__dict__))
+            agreement = SupportAgreement(**record.__dict__)
+            session.add(agreement)
             created += 1
-            continue
-        changed = False
-        for field in fields(AgreementRecord):
-            new_value = getattr(record, field.name)
-            if getattr(agreement, field.name) != new_value:
-                setattr(agreement, field.name, new_value)
-                changed = True
-        if changed:
-            updated += 1
         else:
-            unchanged += 1
+            changed = False
+            for record_field in fields(AgreementRecord):
+                new_value = getattr(record, record_field.name)
+                if getattr(agreement, record_field.name) != new_value:
+                    setattr(agreement, record_field.name, new_value)
+                    changed = True
+            updated += changed
+            unchanged += not changed
+        imported.append(agreement)
     session.flush()
-    return AgreementImportResult(created=created, updated=updated, unchanged=unchanged)
+
+    warnings = []
+    for agreement in imported:
+        warnings.extend(replace_agreement_passages(session, agreement))
+    session.flush()
+    return AgreementImportResult(created=created, updated=updated, unchanged=unchanged, warnings=warnings)
 
 
 def import_agreements(

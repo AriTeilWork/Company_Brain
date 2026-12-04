@@ -30,6 +30,10 @@ class SupportAgreement(Base):
             "length(pdf_content) > 0",
             name="ck_support_agreements_pdf_content_not_empty",
         ),
+        CheckConstraint(
+            "pdf_text_status IN ('pending', 'available', 'partial', 'unavailable')",
+            name="ck_support_agreements_pdf_text_status",
+        ),
         # Customer agreement lists filter by customer and sort by validity start.
         Index("ix_support_agreements_customer_valid_from", "customer_id", "valid_from"),
     )
@@ -45,3 +49,4 @@ class SupportAgreement(Base):
     valid_from: Mapped[date] = mapped_column(Date, nullable=False)
     valid_until: Mapped[date] = mapped_column(Date, nullable=False)
     pdf_content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
+    pdf_text_status: Mapped[str] = mapped_column(String, nullable=False, server_default="pending")

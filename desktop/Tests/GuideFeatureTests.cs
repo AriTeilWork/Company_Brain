@@ -18,9 +18,18 @@ public sealed class GuideFeatureTests
     public void GuideLinksAllowOnlyInternalGuideRoutesAndExternalHttps()
     {
         Assert.IsTrue(GuideLinkTarget.TryParseInternal(
-            "/api/v1/guides/GUIDE-103#after-hours", out var guideId, out var fragment));
+            "/api/v1/guides/GUIDE-103#after-hours", out var guideId, out var fragment, out var version));
         Assert.AreEqual("GUIDE-103", guideId);
         Assert.AreEqual("after-hours", fragment);
+        Assert.IsNull(version);
+
+        Assert.IsTrue(GuideLinkTarget.TryParseInternal(
+            "/api/v1/guides/GUIDE-103?version=2.0%2B%20policy#after-hours", out guideId, out fragment, out version));
+        Assert.AreEqual("GUIDE-103", guideId);
+        Assert.AreEqual("after-hours", fragment);
+        Assert.AreEqual("2.0+ policy", version);
+        Assert.IsFalse(GuideLinkTarget.IsSupported("/api/v1/guides/GUIDE-103?version=2.0&version=3.0"));
+        Assert.IsFalse(GuideLinkTarget.IsSupported("/api/v1/guides/GUIDE-103?version=%00"));
 
         Assert.IsTrue(GuideLinkTarget.TryParseLocalFragment("#pick%75p", out var localFragment));
         Assert.AreEqual("pickup", localFragment);
@@ -64,6 +73,35 @@ public sealed class GuideFeatureTests
     }
 
     [TestMethod]
+    public void MarkdownHeadingAnchorsSkipSuffixesThatAreAlreadyUsed()
+    {
+        const string markdown = "## Setup\n\n## Setup-2\n\n## Setup\n\n## Setup-3\n\n## Setup";
+        var rendered = GuideMarkdownRenderer.Render(markdown, _ => { });
+        var headings = rendered.Content.Children.OfType<TextBlock>().ToArray();
+
+        CollectionAssert.AreEqual(
+            new[] { "setup", "setup-2", "setup-4", "setup-3", "setup-5" },
+            headings.Select(heading => (string)heading.Tag!).ToArray());
+        foreach (var heading in headings)
+            Assert.AreSame(heading, rendered.Headings[(string)heading.Tag!]);
+    }
+
+    [TestMethod]
+    public void MarkdownHeadingAnchorsIncludeAutolinksWithoutEnablingUnsupportedUrls()
+    {
+        const string markdown = "## Open <https://example.test/t> now\n\n## Mail <support@example.test> team";
+        var rendered = GuideMarkdownRenderer.Render(markdown, _ => { });
+
+        var https = (TextBlock)rendered.Headings["open-https-example-test-t-now"];
+        var button = https.Inlines!.OfType<InlineUIContainer>().Single().Child as HyperlinkButton;
+        Assert.AreEqual("https://example.test/t", button?.Tag);
+
+        var mail = (TextBlock)rendered.Headings["mail-support-example-test-team"];
+        Assert.IsFalse(mail.Inlines!.OfType<InlineUIContainer>().Any());
+        Assert.IsTrue(mail.Inlines!.OfType<Run>().Any(run => run.Text == "support@example.test"));
+    }
+
+    [TestMethod]
     public async Task SearchingLoanOpensCurrentGuideAndInternalLinksPreserveFragments()
     {
         var requests = new List<string>();
@@ -98,6 +136,37 @@ public sealed class GuideFeatureTests
         Assert.AreEqual("GUIDE-103", model.CurrentGuide!.GuideId);
         Assert.AreEqual("after-hours", model.GuideHeadingFragment);
         Assert.IsTrue(requests.Contains("/api/v1/guides/GUIDE-103"));
+    }
+
+    [TestMethod]
+    [DataRow("2.0", true)]
+    [DataRow("4.0", false)]
+    public async Task CitedGuideLinksRequireTheExactRevision(string returnedVersion, bool isExpectedVersion)
+    {
+        string? path = null;
+        using var http = CreateHttp((request, _) =>
+        {
+            path = request.RequestUri!.PathAndQuery;
+            return Task.FromResult(Json(HttpStatusCode.OK, GuideDetailJson(
+                "GUIDE-101", "Loan device policy", returnedVersion, "## Pickup and return")));
+        });
+        var model = new MainViewModel(new ApiClient(http));
+
+        await model.OpenGuideLinkCommand.ExecuteAsync("/api/v1/guides/GUIDE-101?version=2.0#pickup-and-return");
+
+        Assert.AreEqual("/api/v1/guides/GUIDE-101?version=2.0", path);
+        if (isExpectedVersion)
+        {
+            Assert.AreEqual("2.0", model.CurrentGuide?.Version);
+            Assert.AreEqual("pickup-and-return", model.GuideHeadingFragment);
+            Assert.IsNull(model.GuideDetailError);
+        }
+        else
+        {
+            Assert.IsNull(model.CurrentGuide);
+            Assert.IsNull(model.GuideHeadingFragment);
+            Assert.AreEqual("The API returned a different guide revision.", model.GuideDetailError);
+        }
     }
 
     [TestMethod]

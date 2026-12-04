@@ -14,13 +14,13 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine, create_engine, event, inspect, select
+from sqlalchemy import Engine, MetaData, Table, create_engine, event, inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from database.session import get_engine
-from models import Customer, Device, SupportAgreement, SupportTicket
+from models import Customer, Device, SupportTicket
 
 BACKEND = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "0040_agreement_customer_index"
@@ -76,7 +76,7 @@ def insert_fails(engine: Engine, values: dict) -> None:
         connection.execute(SupportTicket.__table__.insert().values(values))
 
 
-def seed_related_records(engine: Engine) -> None:
+def seed_related_records(engine: Engine, agreements: Table) -> None:
     with Session(engine) as session:
         session.add_all(
             Customer(customer_id=customer_id, organisation_name=customer_id, support_email="it@example.test", site="Office")
@@ -96,8 +96,8 @@ def seed_related_records(engine: Engine) -> None:
             )
             for device_id, customer_id in DEVICES.items()
         )
-        session.add(
-            SupportAgreement(
+        session.execute(
+            agreements.insert().values(
                 agreement_id="AGR-002-2026B",
                 customer_id="CUST-002",
                 title="Premium IT support",
@@ -122,7 +122,8 @@ def verify_migration(engine: Engine) -> None:
     with patch("database.session.get_engine", return_value=engine):
         command.upgrade(config, PREVIOUS_REVISION)
         existing_tables = set(inspect(engine).get_table_names())
-        seed_related_records(engine)
+        agreements = Table("support_agreements", MetaData(), autoload_with=engine)
+        seed_related_records(engine, agreements)
 
         command.upgrade(config, REVISION)
         assert set(inspect(engine).get_table_names()) == existing_tables | {"support_tickets"}
@@ -182,7 +183,7 @@ def verify_migration(engine: Engine) -> None:
         with Session(engine) as session:
             assert len(session.scalars(select(Customer)).all()) == len(CUSTOMERS)
             assert len(session.scalars(select(Device)).all()) == len(DEVICES)
-            assert session.scalars(select(SupportAgreement.agreement_id)).all() == ["AGR-002-2026B"]
+            assert session.scalars(select(agreements.c.agreement_id)).all() == ["AGR-002-2026B"]
 
         command.upgrade(config, REVISION)
         with Session(engine) as session:

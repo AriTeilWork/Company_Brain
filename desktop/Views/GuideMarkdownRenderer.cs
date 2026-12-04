@@ -30,13 +30,45 @@ public static class GuideMarkdownRenderer
         var document = Markdown.Parse(body, Pipeline);
         var content = new StackPanel { Spacing = 16 };
         var headings = new Dictionary<string, Control>(StringComparer.OrdinalIgnoreCase);
-        var duplicateHeadingSlugs = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var headingCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var collidingHeadings = new List<(string Slug, TextBlock Text)>();
+
+        void RegisterHeading(string slug, TextBlock text)
+        {
+            text.Tag = slug;
+            if (slug.Length == 0)
+                return;
+
+            var count = headingCounts.GetValueOrDefault(slug) + 1;
+            headingCounts[slug] = count;
+            var candidate = count == 1
+                ? slug
+                : $"{slug}-{count.ToString(CultureInfo.InvariantCulture)}";
+            if (headings.TryAdd(candidate, text))
+                text.Tag = candidate;
+            else
+                collidingHeadings.Add((slug, text));
+        }
 
         foreach (var block in document)
         {
-            var control = RenderBlock(block, onLinkClick, headings, duplicateHeadingSlugs);
+            var control = RenderBlock(block, onLinkClick, RegisterHeading);
             if (control is not null)
                 content.Children.Add(control);
+        }
+
+        foreach (var (slug, text) in collidingHeadings)
+        {
+            var count = headingCounts[slug];
+            string candidate;
+            do
+            {
+                count++;
+                candidate = $"{slug}-{count.ToString(CultureInfo.InvariantCulture)}";
+            }
+            while (!headings.TryAdd(candidate, text));
+            headingCounts[slug] = count;
+            text.Tag = candidate;
         }
 
         return new RenderedGuideMarkdown(content, headings);
@@ -45,24 +77,13 @@ public static class GuideMarkdownRenderer
     private static Control? RenderBlock(
         Block block,
         Action<HyperlinkButton> onLinkClick,
-        IDictionary<string, Control> headings,
-        IDictionary<string, int> duplicateHeadingSlugs)
+        Action<string, TextBlock> registerHeading)
     {
         switch (block)
         {
             case HeadingBlock heading:
             {
-                var headingText = GetInlineText(heading.Inline);
-                var slug = CreateHeadingSlug(headingText);
-                if (slug.Length > 0)
-                {
-                    duplicateHeadingSlugs.TryGetValue(slug, out var duplicateCount);
-                    duplicateCount++;
-                    duplicateHeadingSlugs[slug] = duplicateCount;
-                    if (duplicateCount > 1)
-                        slug = $"{slug}-{duplicateCount}";
-                }
-
+                var slug = CreateHeadingSlug(GetInlineText(heading.Inline));
                 var text = CreateTextBlock(
                     heading.Inline,
                     onLinkClick,
@@ -74,18 +95,16 @@ public static class GuideMarkdownRenderer
                     });
                 text.FontWeight = FontWeight.Bold;
                 text.Margin = new Thickness(0, heading.Level == 1 ? 8 : 4, 0, 0);
-                text.Tag = slug;
-                if (slug.Length > 0)
-                    headings.TryAdd(slug, text);
+                registerHeading(slug, text);
                 return text;
             }
             case ParagraphBlock paragraph:
                 return CreateTextBlock(paragraph.Inline, onLinkClick);
             case ListBlock list:
-                return RenderList(list, onLinkClick, headings, duplicateHeadingSlugs);
+                return RenderList(list, onLinkClick, registerHeading);
             case QuoteBlock quote:
             {
-                var child = RenderBlocks(quote, onLinkClick, headings, duplicateHeadingSlugs);
+                var child = RenderBlocks(quote, onLinkClick, registerHeading);
                 return new Border
                 {
                     BorderBrush = new SolidColorBrush(Color.Parse("#D3D7DC")),
@@ -114,7 +133,7 @@ public static class GuideMarkdownRenderer
             case HtmlBlock:
                 return null;
             case ContainerBlock container:
-                return RenderBlocks(container, onLinkClick, headings, duplicateHeadingSlugs);
+                return RenderBlocks(container, onLinkClick, registerHeading);
             default:
                 return null;
         }
@@ -123,8 +142,7 @@ public static class GuideMarkdownRenderer
     private static StackPanel RenderList(
         ListBlock list,
         Action<HyperlinkButton> onLinkClick,
-        IDictionary<string, Control> headings,
-        IDictionary<string, int> duplicateHeadingSlugs)
+        Action<string, TextBlock> registerHeading)
     {
         var result = new StackPanel { Spacing = 8, Margin = new Thickness(0, 2, 0, 2) };
         var index = 0;
@@ -148,7 +166,7 @@ public static class GuideMarkdownRenderer
                 FontSize = 18,
                 VerticalAlignment = VerticalAlignment.Top,
             });
-            var itemContent = RenderBlocks(item, onLinkClick, headings, duplicateHeadingSlugs);
+            var itemContent = RenderBlocks(item, onLinkClick, registerHeading);
             Grid.SetColumn(itemContent, 1);
             row.Children.Add(itemContent);
             result.Children.Add(row);
@@ -161,13 +179,12 @@ public static class GuideMarkdownRenderer
     private static StackPanel RenderBlocks(
         ContainerBlock container,
         Action<HyperlinkButton> onLinkClick,
-        IDictionary<string, Control> headings,
-        IDictionary<string, int> duplicateHeadingSlugs)
+        Action<string, TextBlock> registerHeading)
     {
         var result = new StackPanel { Spacing = 10 };
         foreach (var block in container)
         {
-            var control = RenderBlock(block, onLinkClick, headings, duplicateHeadingSlugs);
+            var control = RenderBlock(block, onLinkClick, registerHeading);
             if (control is not null)
                 result.Children.Add(control);
         }
@@ -224,7 +241,10 @@ public static class GuideMarkdownRenderer
                     break;
                 }
                 case LinkInline link:
-                    AddLink(destination, link, onLinkClick);
+                    AddLink(destination, GetInlineText(link), link.IsImage ? null : link.Url, onLinkClick);
+                    break;
+                case AutolinkInline autolink:
+                    AddLink(destination, autolink.Url, autolink.IsEmail ? null : autolink.Url, onLinkClick);
                     break;
             }
         }
@@ -232,11 +252,11 @@ public static class GuideMarkdownRenderer
 
     private static void AddLink(
         InlineCollection destination,
-        LinkInline link,
+        string label,
+        string? url,
         Action<HyperlinkButton> onLinkClick)
     {
-        var label = GetInlineText(link);
-        if (link.IsImage || string.IsNullOrEmpty(link.Url) || !GuideLinkTarget.IsSupported(link.Url))
+        if (string.IsNullOrEmpty(url) || !GuideLinkTarget.IsSupported(url))
         {
             destination.Add(new Run(label));
             return;
@@ -244,7 +264,7 @@ public static class GuideMarkdownRenderer
 
         var button = new HyperlinkButton
         {
-            Tag = link.Url,
+            Tag = url,
             Padding = new Thickness(0),
             MinHeight = 0,
             MinWidth = 0,
@@ -281,6 +301,9 @@ public static class GuideMarkdownRenderer
                     break;
                 case HtmlEntityInline entity:
                     text.Append(entity.Transcoded);
+                    break;
+                case AutolinkInline autolink:
+                    text.Append(autolink.Url);
                     break;
                 case LineBreakInline:
                     text.Append(' ');

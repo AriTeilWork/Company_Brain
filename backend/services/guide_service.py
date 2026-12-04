@@ -69,10 +69,20 @@ def search_guides(
     return [row for row in rows if row["guide_id"] is not None], rows[0]["total"]
 
 
-def get_guide(session: Session, guide_id: str, *, reference_date: date) -> SupportGuideRevision | None:
-    return session.scalar(
-        _current_revisions(reference_date).where(SupportGuideRevision.guide_id == guide_id)
+def get_guide(
+    session: Session, guide_id: str, *, reference_date: date, version: str | None = None
+) -> SupportGuideRevision | None:
+    guide = SupportGuideRevision
+    if version is None:
+        return session.scalar(_current_revisions(reference_date).where(guide.guide_id == guide_id))
+
+    revision = select(guide).where(
+        guide.guide_id == guide_id,
+        guide.version == version,
+        guide.status.in_(("published", "archived")),
+        guide.effective_from <= reference_date,
     )
+    return session.scalar(revision)
 
 
 def guide_ids_by_source_path(session: Session, *, reference_date: date) -> dict[str, str]:
