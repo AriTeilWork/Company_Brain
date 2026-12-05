@@ -1,3 +1,5 @@
+from datetime import date
+
 from sqlalchemy import func, select
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.orm import Session
@@ -48,3 +50,19 @@ def get_agreement_pdf(session: Session, agreement_id: str) -> bytes | None:
     return session.scalar(
         select(SupportAgreement.pdf_content).where(SupportAgreement.agreement_id == agreement_id)
     )
+
+
+def find_applicable_agreements(session: Session, customer_id: str, incident_date: date) -> list[RowMapping]:
+    """Fetch enough matching records to distinguish a single agreement from an overlap."""
+    agreement = SupportAgreement
+    statement = (
+        select(agreement.agreement_id, agreement.pdf_text_status)
+        .where(
+            agreement.customer_id == customer_id,
+            agreement.valid_from <= incident_date,
+            agreement.valid_until >= incident_date,
+        )
+        .order_by(agreement.valid_from.desc(), agreement.agreement_id)
+        .limit(2)
+    )
+    return list(session.execute(statement).mappings())

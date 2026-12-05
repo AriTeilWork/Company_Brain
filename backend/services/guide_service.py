@@ -21,7 +21,7 @@ def _eligible_on(guide, reference_date: date):
     )
 
 
-def _current_revisions(reference_date: date):
+def current_guide_revisions(reference_date: date):
     guide = SupportGuideRevision
     newer = aliased(guide)
     newer_exists = (
@@ -46,7 +46,7 @@ def search_guides(
     offset: int,
 ) -> tuple[list[RowMapping], int]:
     guide = SupportGuideRevision
-    matches = _current_revisions(reference_date).with_only_columns(
+    matches = current_guide_revisions(reference_date).with_only_columns(
         guide.guide_id, guide.title, guide.version, guide.effective_from, guide.effective_until
     )
     query = q.strip() if q else ""
@@ -74,7 +74,7 @@ def get_guide(
 ) -> SupportGuideRevision | None:
     guide = SupportGuideRevision
     if version is None:
-        return session.scalar(_current_revisions(reference_date).where(guide.guide_id == guide_id))
+        return session.scalar(current_guide_revisions(reference_date).where(guide.guide_id == guide_id))
 
     revision = select(guide).where(
         guide.guide_id == guide_id,
@@ -87,7 +87,7 @@ def get_guide(
 
 def guide_ids_by_source_path(session: Session, *, reference_date: date) -> dict[str, str]:
     guide = SupportGuideRevision
-    current = _current_revisions(reference_date).with_only_columns(guide.guide_id).subquery()
+    current = current_guide_revisions(reference_date).with_only_columns(guide.guide_id).subquery()
     paths = (
         select(guide.source_path, func.min(guide.guide_id).label("guide_id"))
         .group_by(guide.source_path)
