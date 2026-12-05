@@ -9,7 +9,7 @@ Client ──HTTP──▶ LXC 1 Gateway ──HTTP :8000──▶ LXC 2 Applica
 
 | Container | Internal IP | Role | Runs |
 | --- | --- | --- | --- |
-| harri-lamp-22 | 10.0.3.122 | Gateway | Nginx on port 80 (the only public web entry point) |
+| harri-lamp-22 | 10.0.3.122 | Gateway | Nginx on port 80, with an optional worker HTTPS listener on `127.0.0.1:443` |
 | harri-lamp-23 | 10.0.3.123 | Application | FastAPI backend as systemd service on 10.0.3.123:8000 |
 | harri-lamp-24 | 10.0.3.124 | Data | PostgreSQL 17 on 10.0.3.124:5432 |
 
@@ -33,7 +33,77 @@ nginx -t && systemctl reload nginx
 | --- | --- |
 | `/health` | Gateway's own health check, returns `gateway ok` |
 | `/api/` | Forwarded unchanged to FastAPI on 10.0.3.123:8000 |
+| `/api/v1/worker` and `/api/v1/worker/…` | HTTPS routes forwarded to FastAPI. The HTTP listener returns `403` for these paths |
 | `/` | Placeholder text (later: web frontend) |
+
+### Worker HTTPS listener
+
+The worker reaches Nginx on `127.0.0.1:443` through the assigned SSH endpoint.
+Regular clients continue to use the HTTP listener on port 80.
+
+#### Issue the loopback certificate
+
+Use a private CA on a trusted machine and issue a certificate with IP
+`127.0.0.1` in its Subject Alternative Name (SAN). OpenSSL prompts for a
+passphrase to protect the CA key.
+
+```bash
+umask 077
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+  -subj '/CN=Company Brain worker CA' -days 365 \
+  -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' \
+  -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+  -keyout worker-ca.key -out worker-ca.pem
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc \
+  -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' \
+  -addext 'extendedKeyUsage=serverAuth' -keyout privkey.pem -out worker.csr
+openssl x509 -req -in worker.csr -CA worker-ca.pem -CAkey worker-ca.key \
+  -CAcreateserial -copy_extensions copy -days 90 -out fullchain.pem
+openssl verify -CAfile worker-ca.pem -verify_ip 127.0.0.1 fullchain.pem
+```
+
+Keep `worker-ca.key` on the signing machine and give `worker-ca.pem` to the worker.
+
+#### Enable the HTTPS site
+
+1. Install `fullchain.pem` and `privkey.pem` under `/etc/nginx/tls/company-brain/`.
+   Restrict the gateway private key to root.
+2. Copy [`company-brain-https.conf.example`](../deploy/nginx/company-brain-https.conf.example)
+   to `/etc/nginx/sites-available/company-brain-https`. Install the current HTTP
+   site from `company-brain.conf` so it rejects worker routes.
+3. Enable the HTTPS site and validate both configurations.
+
+   ```bash
+   ln -s /etc/nginx/sites-available/company-brain-https /etc/nginx/sites-enabled/
+   nginx -t && systemctl reload nginx
+   ```
+
+#### Verify the connection from the worker
+
+On the worker computer, use the assigned SSH host and port and an SSH account
+that can forward to gateway loopback. Verify the gateway SSH host key and keep
+the SSH session open while the worker runs.
+
+```bash
+ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:18443:127.0.0.1:443 \
+  -p "$ssh_port" "$ssh_user@$ssh_host"
+```
+
+In a second terminal, check the forwarded HTTPS endpoint with the CA certificate.
+Both health routes should return HTTP 200 with TLS verification enabled.
+
+```bash
+gateway=https://127.0.0.1:18443
+curl --cacert /path/to/worker-ca.pem --fail --show-error --silent "$gateway/health"
+curl --cacert /path/to/worker-ca.pem --fail --show-error --silent "$gateway/api/v1/health"
+```
+
+On Windows, Schannel clients can add `--ssl-revoke-best-effort` when the private
+CA has no revocation endpoint. Certificate chain and IP checks still apply.
+
+Verify that the existing HTTP health URLs return 200 and `/api/v1/worker/`
+returns 403 over HTTP. Configure the worker's HTTPS URL and CA before adding
+credentials. Redis stays inside LXC 2 and Ollama binds to the worker's loopback.
 
 ## LXC 2: Application (FastAPI)
 
