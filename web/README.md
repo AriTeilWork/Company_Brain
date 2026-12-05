@@ -1,8 +1,8 @@
 # Company Brain web client
 
-React 19, TypeScript and Vite. This is the scaffold for the browser version of
-the technician client (#101). The API client, app shell and feature screens are
-added in later tasks; this page does not call the API yet.
+React 19, TypeScript and Vite. The browser version of the technician client.
+It has a typed API client (`src/api/`); the app shell and feature screens are
+added in later tasks.
 
 ## Requirements
 
@@ -29,6 +29,62 @@ Run from `web/`:
 Use `npm install <package>` only when adding a dependency, and commit the
 updated `package-lock.json`.
 
+## API configuration
+
+The web client calls only the FastAPI API, never the database. By default it
+sends requests to **`/api/v1/` on the same origin**:
+
+- **Production:** Nginx serves the web build and forwards `/api/` to FastAPI on
+  the same host, so no extra configuration is needed.
+- **Development:** `npm run dev` proxies `/api/` to the local backend at
+  `http://127.0.0.1:8000`. Start FastAPI first (see
+  [backend/README.md](../backend/README.md)), then open <http://localhost:5173>.
+
+To change this, copy `.env.example` to `.env.local` (git-ignored):
+
+| Variable | Default | Used by |
+| --- | --- | --- |
+| `VITE_API_BASE_URL` | `/api/v1/` | The browser: where API calls go. Set an absolute URL only for an API on another origin; that API must allow CORS. |
+| `VITE_API_PROXY_TARGET` | `http://127.0.0.1:8000` | The dev server: where `/api/` is forwarded during `npm run dev`, e.g. `http://vamk.net:33022` to use the deployed API. |
+
+`VITE_API_BASE_URL` is built into the bundle, so rebuild after changing it.
+
+## Calling the API
+
+Import from `src/api`:
+
+```ts
+import { api, isAbortError, isApiError, pathSegment, useLatestRequest } from './api'
+import type { ListResponse } from './api'
+
+const nextSignal = useLatestRequest() // inside a component
+
+try {
+  const device = await api.getJson<Device>(`devices/${pathSegment(id)}`, { signal: nextSignal() })
+} catch (error) {
+  if (isAbortError(error)) return // the user started a newer request or left the screen
+  if (isApiError(error, 'not-found')) showNotFound()
+  else if (isApiError(error, 'network')) showOffline()
+  else showError()
+}
+```
+
+- Paths are relative to the base URL (`customers`, not `/customers`) and cannot
+  leave it. Put record IDs through `pathSegment()`. `query` values are encoded,
+  and empty ones are left out.
+- Failures are `ApiError`s with a `kind`: `not-found` (404), `validation`
+  (400/422), `server` (5xx), `unexpected-status`, `network`, `timeout` (30 s) or
+  `invalid-response`. `status` and the FastAPI `detail` are included when known.
+- `useLatestRequest()` aborts the previous request when a new one starts and
+  everything still running when the component unmounts. Aborted requests reject
+  with an `AbortError`, which screens should ignore.
+- `api.getBlob(path, accept)` downloads binary files such as agreement PDFs.
+
+## Continuous integration
+
+`.github/workflows/web.yml` runs `npm ci`, lint, type-check, tests and the
+production build on pushes and pull requests that change `web/`.
+
 ## Build output
 
 `npm run build` always writes to `web/dist/`: `index.html` plus hashed files in
@@ -41,11 +97,13 @@ updated `package-lock.json`.
 web/
 ├── index.html          # HTML entry point
 ├── src/
+│   ├── api/            # API client, errors, request cancellation
 │   ├── main.tsx        # Mounts the React app
 │   ├── App.tsx         # Placeholder page
 │   ├── App.test.tsx    # Smoke test
 │   └── index.css
-├── vite.config.ts      # Vite build and Vitest settings
+├── .env.example        # API configuration variables
+├── vite.config.ts      # Vite build, dev proxy and Vitest settings
 ├── tsconfig*.json      # TypeScript settings for the app and the Vite config
 └── package.json        # Scripts and dependencies
 ```
