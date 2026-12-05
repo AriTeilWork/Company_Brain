@@ -79,13 +79,18 @@ The migration status should show `(head)`, and the database check should print
 - Swagger UI: <http://127.0.0.1:8000/docs>
 - Health check: <http://127.0.0.1:8000/api/v1/health> returns HTTP 200 and `{"status":"healthy"}`.
 
-Run the backend tests, including the PostgreSQL checks, against this local stack:
+Install the test dependencies in the local backend container, then run the test
+suite with PostgreSQL checks enabled:
 
 ```sh
-docker compose exec -e COMPANY_BRAIN_TEST_POSTGRES=1 -e COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1 backend python -m unittest discover -s tests -v
+docker compose exec -T backend python -m pip install -r requirements-dev.txt
+docker compose exec -T -e COMPANY_BRAIN_TEST_POSTGRES=1 -e COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1 backend python -m pytest -q
 ```
 
 The migration tests create and remove their own temporary PostgreSQL schemas.
+
+For the instructor scenario, use a fresh Compose database and load the course
+sample pack in the order given in the [core workflow checklist](https://github.com/AriTeilWork/Company_Brain/wiki/Core-workflow-verification).
 
 ## Build and run the desktop client
 
@@ -106,8 +111,9 @@ On Linux/macOS, run the same commands with `dotnet` instead of
 `.\desktop\dotnet.ps1`, from `desktop/` so `global.json` is used.
 
 The desktop client's default API address is `http://127.0.0.1:8000/api/v1/`.
-The current screens use sample data. See the [desktop instructions](../desktop/README.md)
-for API configuration, the backend smoke test, and optional VS Code extensions.
+Customers, Devices and Support guides use the configured API. Ask shows a
+labelled sample answer. See the [desktop instructions](../desktop/README.md) for API
+configuration, the backend smoke test, and optional VS Code extensions.
 
 ## Stop and troubleshoot
 

@@ -136,3 +136,6 @@ systemctl restart postgresql
 | Backend runs | `systemctl status company-brain-backend` (LXC 2) | `active (running)` |
 | Backend reaches database | `psql "$DATABASE_URL" -c "SELECT current_user;"` (LXC 2) | `company_brain` |
 | Database is restricted | `psql "host=10.0.3.124 dbname=company_brain user=company_brain"` (LXC 1) | `no pg_hba.conf entry for host "10.0.3.122"` |
+
+After loading the sample pack, use the [core workflow checklist](https://github.com/AriTeilWork/Company_Brain/wiki/Core-workflow-verification)
+and record the deployed backend commit, Alembic revision and desktop commit.
