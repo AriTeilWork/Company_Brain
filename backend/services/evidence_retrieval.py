@@ -2,8 +2,10 @@
 
 import re
 from calendar import month_name
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
+from itertools import zip_longest
 from typing import Literal
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
@@ -28,7 +30,6 @@ from services.guide_service import current_guide_revisions, guide_reference_date
 GUIDE_LIMIT = 6
 AGREEMENT_LIMIT = 2
 LOAN_SEARCH_TERMS = '"loan laptop" OR "loan device" OR "loan unit"'
-# In the English dictionary, the unhyphenated phrase "after hours" reduces to "hour".
 AFTER_HOURS_SEARCH_TERMS = '"after-hours" OR "duty technician" OR "duty queue"'
 
 _DEVICE_ID = re.compile(r"(?<![\w-])LT-\d+(?![\w-])", re.IGNORECASE | re.ASCII)
@@ -111,8 +112,7 @@ def _question_date(question: str) -> date | None:
     dates = set()
     for match in _INCIDENT_DATE.finditer(question):
         if iso := match["iso"]:
-            value = datetime.fromisoformat(iso.upper()) if "T" in iso.upper() else date.fromisoformat(iso)
-            dates.add(_helsinki_date(value))
+            dates.add(_helsinki_date(datetime.fromisoformat(iso.upper())))
         else:
             dates.add(date(int(match["year"]), _MONTHS[match["month"].lower()], int(match["day"])))
     if len(dates) > 1:
@@ -125,7 +125,7 @@ def _explicit_id(
 ) -> str | None:
     ids = {match.group().upper() for match in pattern.finditer(question)}
     if provided is not None:
-        ids = {provided if identifier == provided.upper() else identifier for identifier in ids}
+        ids.discard(provided.upper())
         ids.add(provided)
     if len(ids) > 1:
         issues.append(EvidenceIssue(f"ambiguous_{kind}_id", tuple(sorted(ids))))
@@ -151,7 +151,6 @@ def _resolve_identifiers(
             issues.append(EvidenceIssue("device_customer_mismatch", (device.device_id, customer_id)))
         else:
             customer = device_owner
-            customer_id = device_owner.customer_id
     elif device_id is not None:
         issues.append(EvidenceIssue("unknown_device_id", (device_id,)))
 
@@ -160,9 +159,10 @@ def _resolve_identifiers(
     if customer:
         customer_url = f"/api/v1/customers/{quote(customer.customer_id, safe='')}"
         records.append(RecordReference("customer", customer.customer_id, customer_url))
-    elif customer_id is not None:
+        return records, issues, customer.customer_id
+    if customer_id is not None:
         issues.append(EvidenceIssue("unknown_customer_id", (customer_id,)))
-    return records, issues, customer_id if customer else None
+    return records, issues, None
 
 
 def _search_parts(question: str, customer_context: bool) -> list[_SearchPart]:
@@ -173,14 +173,17 @@ def _search_parts(question: str, customer_context: bool) -> list[_SearchPart]:
     other_terms: list[str] = []
     for sentence in questions or sentences:
         for clause in _SUBQUESTION.split(sentence):
-            loan = bool(_LOAN.search(clause)) or clause.strip(" \t\r\n.!?;,").lower() in ("loan", "loans")
+            clause = clause.strip(" \t\r\n.!?;,")
+            if not clause:
+                continue
+            loan = bool(_LOAN.search(clause)) or clause.lower() in ("loan", "loans")
             after_hours = bool(_AFTER_HOURS.search(clause) and _SUPPORT.search(clause))
             agreement = bool(_AGREEMENT.search(clause))
             if loan:
                 topics["loan"] = topics.get("loan", False) or customer_context or agreement
             if after_hours:
                 topics["after_hours"] = topics.get("after_hours", False) or (agreement and not loan)
-            if not (loan or after_hours) and clause.strip(" \t\r\n.!?;,"):
+            if not loan and not after_hours:
                 other_terms.append(clause)
     search_terms = {"loan": LOAN_SEARCH_TERMS, "after_hours": AFTER_HOURS_SEARCH_TERMS}
     parts = [_SearchPart(topic, search_terms[topic], requires_agreement) for topic, requires_agreement in topics.items()]
@@ -194,8 +197,6 @@ def guide_passage_matches(query, reference_date: date):
     guide = SupportGuideRevision
     revision = current_guide_revisions(reference_date).with_only_columns(guide.guide_id, guide.version).subquery()
     vector = GUIDE_PASSAGE_SEARCH_VECTOR
-    # Keep the text search independent of the revision join. A revision with many
-    # sections can otherwise lead to repeated text filtering via the primary key.
     matches = (
         select(GuidePassage)
         .where(vector.bool_op("@@")(query), GuidePassage.text.is_distinct_from(GuidePassage.heading))
@@ -240,12 +241,11 @@ def _agreement_evidence(passage: AgreementPassage, score: float) -> EvidencePass
     )
 
 
-def _select_passages(groups: dict[str, list[EvidencePassage]], limit: int) -> list[EvidencePassage]:
-    selected = {}
-    for position in range(limit):
-        for passages in groups.values():
-            if position < len(passages):
-                passage = passages[position]
+def _select_passages(groups: Iterable[list[EvidencePassage]], limit: int) -> list[EvidencePassage]:
+    selected: dict[str, EvidencePassage] = {}
+    for row in zip_longest(*groups):
+        for passage in row:
+            if passage is not None:
                 selected.setdefault(passage.passage_id, passage)
                 if len(selected) == limit:
                     return list(selected.values())
@@ -263,6 +263,7 @@ def retrieve_evidence(
 ) -> EvidenceResult:
     """Return current guides and, for a resolved customer, the incident-date agreement evidence."""
     today = guide_reference_date()
+    guide_date = guide_date or today
     records, issues, resolved_customer = _resolve_identifiers(session, question, device_id, customer_id)
     customer_context = bool(records or issues)
     try:
@@ -295,7 +296,7 @@ def retrieve_evidence(
         query = part.tsquery()
         guide_matches[part.name] = [
             _guide_evidence(passage, score)
-            for passage, score in session.execute(guide_passage_matches(query, guide_date or today))
+            for passage, score in session.execute(guide_passage_matches(query, guide_date))
         ]
         if agreement_id:
             agreement_matches[part.name] = [
@@ -305,10 +306,10 @@ def retrieve_evidence(
 
     agreement_order = sorted(parts, key=lambda part: not part.requires_agreement)
     pdfs = _select_passages(
-        {part.name: agreement_matches[part.name] for part in agreement_order if part.name in agreement_matches},
+        (agreement_matches[part.name] for part in agreement_order if part.name in agreement_matches),
         AGREEMENT_LIMIT,
     )
-    guides = _select_passages(guide_matches, GUIDE_LIMIT)
+    guides = _select_passages(guide_matches.values(), GUIDE_LIMIT)
     selected = {passage.passage_id for passage in (*pdfs, *guides)}
     uncovered = []
     for part in parts:

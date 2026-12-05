@@ -104,7 +104,6 @@ def test_scenario_retrieves_the_clause_and_both_guides_with_resolving_sources(ev
     monkeypatch.setitem(app.dependency_overrides, get_session, override_session)
     monkeypatch.setitem(app.dependency_overrides, guide_reference_date, lambda: DAY)
     with evidence_db() as session:
-        # A newer published revision and the draft both contain stronger lexical matches.
         session.add(SupportGuideRevision(
             guide_id="GUIDE-101", version="4.0", status="published", effective_from=date(2026, 11, 21),
             title="Future loan policy", markdown_body="# Future loan policy", source_path="future.md",
@@ -116,7 +115,6 @@ def test_scenario_retrieves_the_clause_and_both_guides_with_resolving_sources(ev
             for version, office in (("3.0", "Office C"), ("4.0", "Future Office"))
         ])
         session.commit()
-        # Make today's date differ so a result cannot pass by ignoring the date in QUESTION.
         with patch("services.evidence_retrieval.guide_reference_date", return_value=date(2027, 10, 1)):
             result = retrieve_evidence(session, QUESTION, guide_date=DAY)
             assert result == retrieve_evidence(session, QUESTION, guide_date=DAY)
@@ -128,7 +126,7 @@ def test_scenario_retrieves_the_clause_and_both_guides_with_resolving_sources(ev
     ]
     assert len(result.passages) <= 8
     assert len(result.passages) == len({passage.passage_id for passage in result.passages})
-    assert EXPECTED <= _keys(result), [(item.source_id, item.heading_anchor, item.score) for item in result.passages]
+    assert EXPECTED <= _keys(result)
     assert {passage.version for passage in result.passages if passage.source_id == "GUIDE-101"} == {"2.0"}
     assert not any("Office A" in passage.text or "Office C" in passage.text for passage in result.passages)
     assert {passage.source_id for passage in result.passages if passage.kind == "agreement"} == {AGREEMENT_ID}
@@ -160,6 +158,14 @@ def test_agreement_dates_are_inclusive_in_helsinki(evidence_db, incident_at):
 def test_agreement_uses_helsinki_today_when_question_has_no_date(evidence_db):
     with evidence_db() as session, patch("services.evidence_retrieval.guide_reference_date", return_value=DAY):
         result = retrieve_evidence(session, "Does the agreement for LT-1042 cover a loan laptop?")
+    assert result.status == "found"
+    assert (AGREEMENT_ID, 1) in _keys(result)
+
+
+def test_iso_date_in_the_question_overrides_today(evidence_db):
+    question = "Does the agreement for LT-1042 cover a loan laptop on 2026-10-01?"
+    with evidence_db() as session, patch("services.evidence_retrieval.guide_reference_date", return_value=date(2027, 10, 1)):
+        result = retrieve_evidence(session, question, guide_date=DAY)
     assert result.status == "found"
     assert (AGREEMENT_ID, 1) in _keys(result)
 
@@ -251,18 +257,20 @@ def test_retrieval_benchmark(evidence_db, make_pdf):
         session.execute(text("INSERT INTO agreement_passages VALUES ('AGR-NOISE', 15001, 'Loan laptop coverage.')"))
         session.execute(text("ANALYZE"))
 
+    warmup = 20
+    measured = 100
     durations = []
-    for iteration in range(120):
+    for iteration in range(warmup + measured):
         start = perf_counter()
         with evidence_db() as session:
             result = retrieve_evidence(session, QUESTION, guide_date=DAY)
-        if iteration >= 20:
+        if iteration >= warmup:
             durations.append((perf_counter() - start) * 1000)
     recall = len(EXPECTED & _keys(result)) / len(EXPECTED)
     assert recall == 1 and result.status == "found"
     p95 = sorted(durations)[ceil(0.95 * len(durations)) - 1]
     print(f"\nRecall@8={recall:.3f} ({len(EXPECTED)} expected passages), returned={len(result.passages)}")
-    print(f"Service latency: p50={median(durations):.3f} ms, p95={p95:.3f} ms, warmup=20, measured=100")
+    print(f"Service latency: p50={median(durations):.3f} ms, p95={p95:.3f} ms, warmup={warmup}, measured={measured}")
 
     loan = websearch_to_tsquery(PASSAGE_SEARCH_CONFIG, LOAN_SEARCH_TERMS)
     after_hours = websearch_to_tsquery(PASSAGE_SEARCH_CONFIG, AFTER_HOURS_SEARCH_TERMS)
