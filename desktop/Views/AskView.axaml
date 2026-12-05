@@ -12,7 +12,7 @@
             </Grid>
             <Border Classes="card" Margin="0,38,0,0" Padding="24,14,24,38">
                 <StackPanel Spacing="14">
-                    <TextBlock Text="Answer" FontSize="34" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,0,0,3" />
+                    <TextBlock Text="Sample answer" FontSize="34" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,0,0,3" />
                     <TextBlock Text="The Premium agreement includes a loan laptop. [1]" FontSize="28" LineHeight="38" TextWrapping="Wrap" />
                     <TextBlock Text="Route the request to the duty technician. [2]" FontSize="28" LineHeight="38" TextWrapping="Wrap" />
                     <TextBlock Text="Confirm availability and pickup before making a promise. [3]" FontSize="28" LineHeight="38" TextWrapping="Wrap" />

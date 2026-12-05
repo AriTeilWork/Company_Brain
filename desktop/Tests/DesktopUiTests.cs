@@ -265,18 +265,23 @@ public sealed class DesktopUiTests
     });
 
     [TestMethod]
-    [DataRow("Ask", "Ask", "sample answer")]
-    public Task PlaceholderActionsShowADismissibleNotice(string screen, string action, string expected) => WithWindow((window, model) =>
+    public Task AskLabelsTheSampleBeforeAndAfterSubmission() => WithWindow((window, model) =>
     {
-        Click(window, Named<Button>(window, screen));
+        Click(window, Named<Button>(window, "Ask"));
+        var sampleAnswer = window.GetVisualDescendants().OfType<AskView>().Single()
+            .GetVisualDescendants().OfType<TextBlock>()
+            .Single(text => text.IsEffectivelyVisible && text.Text == "Sample answer");
+        Assert.IsFalse(model.HasNotice);
         var button = window.GetVisualDescendants().OfType<Button>()
             .First(candidate => candidate.IsEffectivelyVisible && candidate.Command == model.PlaceholderCommand
-                && Equals(candidate.CommandParameter, action));
+                && Equals(candidate.CommandParameter, "Ask"));
         Click(window, button);
 
+        Assert.IsTrue(sampleAnswer.IsEffectivelyVisible);
+        Assert.AreEqual("Sample answer", sampleAnswer.Text);
         Assert.IsTrue(model.HasNotice);
         Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>()
-            .Any(text => text.IsEffectivelyVisible && text.Text?.Contains(expected) == true));
+            .Any(text => text.IsEffectivelyVisible && text.Text?.Contains("sample answer") == true));
         Click(window, ActionButton(window, "Dismiss"));
 
         Assert.IsFalse(model.HasNotice);
