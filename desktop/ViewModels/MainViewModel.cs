@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -118,7 +119,7 @@ public partial class MainViewModel : ViewModelBase
 
     partial void OnSelectedGuideChanged(GuideSummary? value)
     {
-        if (value is not null && CurrentGuide?.GuideId != value.GuideId)
+        if (value is not null && (CurrentGuide?.GuideId, CurrentGuide?.Version) != (value.GuideId, value.Version))
             _ = LoadGuideAsync(value.GuideId);
     }
 
@@ -233,12 +234,12 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task OpenGuideLinkAsync(string? link)
     {
-        if (link is null || !GuideLinkTarget.TryParseInternal(link, out var guideId, out var fragment))
+        if (link is null || !GuideLinkTarget.TryParseInternal(link, out var guideId, out var fragment, out var version))
             return;
-        await LoadGuideAsync(guideId, fragment);
+        await LoadGuideAsync(guideId, fragment, version);
     }
 
-    public async Task LoadGuideAsync(string guideId, string? fragment = null)
+    public async Task LoadGuideAsync(string guideId, string? fragment = null, string? version = null)
     {
         CancelGuideDetailRequest();
         var cancellation = new CancellationTokenSource();
@@ -260,14 +261,22 @@ public partial class MainViewModel : ViewModelBase
 
         try
         {
-            var detail = await Api.GetAsync<GuideDetail>(
-                $"guides/{Uri.EscapeDataString(guideId)}",
-                cancellation.Token);
+            var path = $"guides/{Uri.EscapeDataString(guideId)}";
+            if (version is not null)
+                path += $"?version={Uri.EscapeDataString(version)}";
+            var detail = await Api.GetAsync<GuideDetail>(path, cancellation.Token);
             if (request != Interlocked.Read(ref _guideDetailRequest) || cancellation.IsCancellationRequested)
                 return;
 
+            if (version is not null && (detail.Version != version || detail.GuideId != guideId))
+            {
+                GuideDetailError = "The API returned a different guide revision.";
+                return;
+            }
+
             CurrentGuide = detail;
-            SelectedGuide = FindGuide(detail.GuideId);
+            SelectedGuide = GuideResults.FirstOrDefault(
+                guide => guide.GuideId == detail.GuideId && guide.Version == detail.Version);
             GuideHeadingFragment = fragment;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -276,9 +285,12 @@ public partial class MainViewModel : ViewModelBase
         catch (ApiException exception)
         {
             if (request == Interlocked.Read(ref _guideDetailRequest))
-                GuideDetailError = exception.Kind == ApiErrorKind.NotFound
-                    ? "This guide is no longer available as a current published guide."
-                    : GetGuideErrorMessage(exception);
+                GuideDetailError = exception.Kind switch
+                {
+                    ApiErrorKind.NotFound when version is not null => "The cited guide revision is no longer available.",
+                    ApiErrorKind.NotFound => "This guide is no longer available as a current published guide.",
+                    _ => GetGuideErrorMessage(exception),
+                };
         }
         catch (Exception exception)
         {
@@ -308,17 +320,6 @@ public partial class MainViewModel : ViewModelBase
         Interlocked.Increment(ref _guideDetailRequest);
         cancellation.Cancel();
         cancellation.Dispose();
-    }
-
-    private GuideSummary? FindGuide(string guideId)
-    {
-        foreach (var guide in GuideResults)
-        {
-            if (guide.GuideId == guideId)
-                return guide;
-        }
-
-        return null;
     }
 
     private static string GetGuideErrorMessage(ApiException exception) => exception.Kind switch

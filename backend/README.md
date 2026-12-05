@@ -74,10 +74,14 @@ by `guide_id` and include `guide_id`, `title`, `version`, `effective_from`, and
 (1–100, default 20), and `offset` (non-negative, default 0).
 
 `GET /api/v1/guides/{guide_id}` returns the same fields plus `markdown_body`, or
-HTTP 404 when the guide has no current published revision. Both routes choose
-the eligible revision with the latest start date in `Europe/Helsinki`. Start
-and end dates are inclusive. A null end date is open-ended. Ties in start dates
-use descending version text.
+HTTP 404 when the guide has no current published revision. Both routes default
+to the eligible revision with the latest start date in `Europe/Helsinki`.
+Start and end dates are inclusive. A null end date is open-ended. Ties in start
+dates use descending version text.
+
+Add `?version=2.0` to the detail URL to open an exact published or archived
+revision that has taken effect. Draft, future, and unknown versions return
+HTTP 404.
 
 Relative guide links open the current revision by guide ID and retain heading
 fragments. Missing targets become plain labels. External URLs are preserved.
@@ -318,6 +322,8 @@ In Docker Compose, copy the pack into the backend container first:
 ```sh
 docker compose cp path/to/ember-island-company-brain backend:/tmp/pack
 docker compose exec backend python -m commands.import_agreements /tmp/pack
+```
+
 ### Devices
 
 Import customers first, then run:
@@ -440,3 +446,26 @@ In Docker Compose, copy the directory into the backend container first:
 docker compose cp path/to/guides backend:/tmp/guides
 docker compose exec backend python -m commands.import_guides /tmp/guides
 ```
+
+### Searchable source passages
+
+Guide and agreement imports refresh passages in the same transaction. To
+backfill previously imported documents, run from `backend/`:
+
+```sh
+alembic upgrade head
+python -m commands.backfill_source_passages
+```
+
+With Compose, prefix both commands with `docker compose exec backend`. The
+backfill replaces any existing passages.
+
+PostgreSQL full-text search indexes guide sections and PDF pages. Citations
+keep the exact guide revision and heading anchor or the original agreement
+PDF URL and its one-based page number.
+
+Import and backfill warn when PDF text is missing, unreadable, or capped at
+64,000 characters per page. `pdf_text_status` is `pending` before backfill,
+`available` for complete text, `partial` for incomplete text, or `unavailable`
+when no searchable text was extracted. The agreement API serves the original
+PDF.

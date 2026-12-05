@@ -14,13 +14,13 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine, create_engine, event, inspect, select
+from sqlalchemy import Engine, MetaData, Table, create_engine, event, inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from database.session import get_engine
-from models import Customer, Device, SupportAgreement
+from models import Customer, Device
 
 BACKEND = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "0046_guide_search"
@@ -67,9 +67,9 @@ ROWS = tuple(agreement_row(*agreement) for agreement in AGREEMENTS)
 VALID = ROWS[0] | {"agreement_id": "AGR-TEST"}
 
 
-def insert_fails(engine: Engine, values: dict, *, constraint: str | None = None) -> None:
+def insert_fails(engine: Engine, agreements: Table, values: dict, *, constraint: str | None = None) -> None:
     with pytest.raises(IntegrityError, match=constraint), engine.begin() as connection:
-        connection.execute(SupportAgreement.__table__.insert().values(values))
+        connection.execute(agreements.insert().values(values))
 
 
 def verify_migration(engine: Engine) -> None:
@@ -99,40 +99,41 @@ def verify_migration(engine: Engine) -> None:
             foreign_key["referred_table"]
             for foreign_key in inspect(engine).get_foreign_keys("support_agreements")
         } == {"customers"}
+        agreements = Table("support_agreements", MetaData(), autoload_with=engine)
 
         # All four supplied agreements fit, including both CUST-002 agreements.
-        with Session(engine) as session:
-            session.add_all(SupportAgreement(**row) for row in ROWS)
-            session.commit()
-
-        with Session(engine) as session:
-            stored = session.scalars(
-                select(SupportAgreement).order_by(SupportAgreement.agreement_id)
-            ).all()
+        with engine.begin() as connection:
+            connection.execute(agreements.insert(), list(ROWS))
+            stored = connection.execute(select(agreements).order_by(agreements.c.agreement_id)).all()
             assert [agreement.agreement_id for agreement in stored] == [row["agreement_id"] for row in ROWS]
-            assert session.scalars(
-                select(SupportAgreement.agreement_id)
-                .where(SupportAgreement.customer_id == "CUST-002")
-                .order_by(SupportAgreement.agreement_id)
+            assert connection.scalars(
+                select(agreements.c.agreement_id)
+                .where(agreements.c.customer_id == "CUST-002")
+                .order_by(agreements.c.agreement_id)
             ).all() == ["AGR-002-2026A", "AGR-002-2026B"]
             for agreement, row in zip(stored, ROWS):
                 assert (agreement.valid_from, agreement.valid_until) == (row["valid_from"], row["valid_until"])
                 assert agreement.pdf_content == row["pdf_content"]
 
-        insert_fails(engine, ROWS[0])  # duplicate agreement_id
-        insert_fails(engine, VALID | {"customer_id": "UNKNOWN"})
+        insert_fails(engine, agreements, ROWS[0])  # duplicate agreement_id
+        insert_fails(engine, agreements, VALID | {"customer_id": "UNKNOWN"})
         for field in VALID:
             blank_values = (None, b"") if field == "pdf_content" else (None,)
             for value in blank_values:
-                insert_fails(engine, VALID | {field: value})
+                insert_fails(engine, agreements, VALID | {field: value})
             if isinstance(VALID[field], str):
                 for value in ("", "   ", "\t", "\n", "\r\n", " \t\n\r\v\f "):
                     insert_fails(
                         engine,
+                        agreements,
                         VALID | {field: value},
                         constraint=f"ck_support_agreements_{field}_not_blank",
                     )
-        insert_fails(engine, VALID | {"valid_from": date(2026, 2, 1), "valid_until": date(2026, 1, 31)})
+        insert_fails(
+            engine,
+            agreements,
+            VALID | {"valid_from": date(2026, 2, 1), "valid_until": date(2026, 1, 31)},
+        )
 
         # A one-day agreement and formatted text are both valid.
         one_day = VALID | {
@@ -141,10 +142,12 @@ def verify_migration(engine: Engine) -> None:
             "valid_from": date(2026, 2, 1),
             "valid_until": date(2026, 2, 1),
         }
-        with Session(engine) as session:
-            session.add(SupportAgreement(**one_day))
-            session.commit()
-            stored = session.get(SupportAgreement, one_day["agreement_id"])
+        with engine.begin() as connection:
+            connection.execute(agreements.insert().values(one_day))
+            stored = connection.execute(
+                select(agreements.c.title, agreements.c.support_plan)
+                .where(agreements.c.agreement_id == one_day["agreement_id"])
+            ).one()
             assert (stored.title, stored.support_plan) == (one_day["title"], one_day["support_plan"])
 
         command.downgrade(config, PREVIOUS_REVISION)
@@ -156,8 +159,8 @@ def verify_migration(engine: Engine) -> None:
             assert session.scalars(select(Device.device_id)).all() == ["LT-1042"]
 
         command.upgrade(config, REVISION)
-        with Session(engine) as session:
-            assert session.scalars(select(SupportAgreement)).all() == []
+        with engine.connect() as connection:
+            assert connection.execute(select(agreements)).all() == []
 
 
 def test_sqlite_migration(tmp_path: Path) -> None:

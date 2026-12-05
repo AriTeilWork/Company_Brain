@@ -77,7 +77,7 @@ public partial class GuidesView : UserControl
             return;
         }
 
-        if (GuideLinkTarget.TryParseInternal(link, out _, out _))
+        if (GuideLinkTarget.TryParseInternal(link, out _, out _, out _))
         {
             _viewModel?.OpenGuideLinkCommand.Execute(link);
             return;

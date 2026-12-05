@@ -30,6 +30,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from models.support_guide import SupportGuideRevision
+from services.source_passage_service import replace_guide_passages
 
 GUIDE_STATUSES = ("published", "archived", "draft")
 _FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---[ \t]*(?:\n|\Z)", re.DOTALL)
@@ -237,31 +238,40 @@ def upsert_guides(session: Session, records: list[GuideRecord]) -> GuideImportRe
 
     Revisions that are not in the directory are left untouched.
     """
+    session.flush()
     existing = {
         (row.guide_id, row.version): row
         for row in session.scalars(
-            select(SupportGuideRevision).where(
-                SupportGuideRevision.guide_id.in_({r.guide_id for r in records})
-            )
+            select(SupportGuideRevision)
+            .where(SupportGuideRevision.guide_id.in_({r.guide_id for r in records}))
+            .order_by(SupportGuideRevision.guide_id, SupportGuideRevision.version)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
     }
     created = updated = unchanged = 0
+    imported: list[SupportGuideRevision] = []
     for record in records:
         row = existing.get((record.guide_id, record.version))
         if row is None:
-            session.add(SupportGuideRevision(**record.__dict__))
+            row = SupportGuideRevision(**record.__dict__)
+            session.add(row)
             created += 1
-            continue
-        changed = False
-        for name in _FIELDS:
-            value = getattr(record, name)
-            if getattr(row, name) != value:
-                setattr(row, name, value)
-                changed = True
-        updated += changed
-        unchanged += not changed
+        else:
+            changed = False
+            for name in _FIELDS:
+                value = getattr(record, name)
+                if getattr(row, name) != value:
+                    setattr(row, name, value)
+                    changed = True
+            updated += changed
+            unchanged += not changed
+        imported.append(row)
     session.flush()
     _reject_ambiguous_published(session)
+    for guide in imported:
+        replace_guide_passages(session, guide)
+    session.flush()
 
     known_paths = set(session.scalars(select(SupportGuideRevision.source_path)))
     return GuideImportResult(

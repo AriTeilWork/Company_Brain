@@ -38,18 +38,22 @@ def list_guides(
 
 @router.get(
     "/{guide_id}",
-    responses={404: {"description": "No current published revision for this guide ID"}},
+    responses={404: {"description": "The requested guide revision is unavailable"}},
 )
 def get_guide_by_id(
     request: Request,
     guide_id: Annotated[str, Path(pattern=r"^[^\x00]+$", description="Stable guide identifier.")],
     session: Annotated[Session, Depends(get_session)],
     reference_date: Annotated[date, Depends(guide_reference_date)],
+    version: Annotated[
+        str | None, Query(pattern=r"^[^\x00]+$", description="Exact revision for a source citation.")
+    ] = None,
 ) -> GuideDetail:
-    """Read the current published revision of a guide."""
-    guide = get_guide(session, guide_id, reference_date=reference_date)
+    """Read a current or previously published support guide."""
+    guide = get_guide(session, guide_id, reference_date=reference_date, version=version)
     if guide is None:
-        raise HTTPException(status_code=404, detail="Current published guide not found")
+        detail = "Current published guide not found" if version is None else "Guide revision not found"
+        raise HTTPException(status_code=404, detail=detail)
 
     def guide_url(target_id: str) -> str:
         return request.url_for("get_guide_by_id", guide_id=quote(target_id, safe="")).path

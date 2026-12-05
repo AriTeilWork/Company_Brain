@@ -7,33 +7,38 @@ public static class GuideLinkTarget
 {
     private const string InternalGuidePrefix = "/api/v1/guides/";
 
-    public static bool TryParseInternal(string value, out string guideId, out string? fragment)
+    public static bool TryParseInternal(string value, out string guideId, out string? fragment, out string? version)
     {
         guideId = string.Empty;
         fragment = null;
+        version = null;
         if (!value.StartsWith(InternalGuidePrefix, StringComparison.Ordinal))
             return false;
 
         var target = value[InternalGuidePrefix.Length..];
-        var fragmentIndex = target.IndexOf('#');
-        if (fragmentIndex >= 0)
+        try
         {
-            try
+            var fragmentIndex = target.IndexOf('#');
+            if (fragmentIndex >= 0)
             {
                 fragment = Uri.UnescapeDataString(target[(fragmentIndex + 1)..]);
                 target = target[..fragmentIndex];
             }
-            catch (UriFormatException)
+
+            var queryIndex = target.IndexOf('?');
+            if (queryIndex >= 0)
             {
-                return false;
+                const string versionParameter = "version=";
+                var query = target[(queryIndex + 1)..];
+                if (!query.StartsWith(versionParameter, StringComparison.Ordinal) || query.Contains('&') || query.Contains('?'))
+                    return false;
+
+                version = Uri.UnescapeDataString(query[versionParameter.Length..].Replace('+', ' '));
+                if (string.IsNullOrWhiteSpace(version) || version.Contains('\0'))
+                    return false;
+                target = target[..queryIndex];
             }
-        }
 
-        if (target.Length == 0 || target.Contains('/') || target.Contains('?'))
-            return false;
-
-        try
-        {
             guideId = Uri.UnescapeDataString(target);
         }
         catch (UriFormatException)
@@ -81,6 +86,6 @@ public static class GuideLinkTarget
 
     public static bool IsSupported(string value) =>
         TryParseLocalFragment(value, out _)
-        || TryParseInternal(value, out _, out _)
+        || TryParseInternal(value, out _, out _, out _)
         || TryParseExternalHttps(value, out _);
 }
