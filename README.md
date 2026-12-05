@@ -7,7 +7,8 @@ Company Brain is an internal IT support application for Ember Island IT Services
 Company_Brain/
 ├── backend/    # Backend services, APIs and server-side logic
 ├── desktop/    # Desktop application code and assets
-└── docs/       # Project documentation
+├── docs/       # Project documentation
+└── web/        # React/TypeScript web client
 ```
 
 See [Repository structure](docs/repository-structure.md) for directory responsibilities.
@@ -34,3 +35,15 @@ dotnet run --project desktop/CompanyBrain.Client.csproj
 ```
 
 See [desktop setup and VS Code instructions](desktop/README.md).
+
+## Web client
+
+The React, TypeScript and Vite web client lives in [`web/`](web/). It is a
+scaffold for now. Install Node.js 22 LTS, then run from `web/`:
+
+```sh
+npm ci
+npm run dev
+```
+
+See [web setup and commands](web/README.md).
