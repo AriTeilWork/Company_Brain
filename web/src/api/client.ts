@@ -1,4 +1,4 @@
-import { apiBaseUrl } from './config.ts'
+import { apiBaseUrl, normalizeBaseUrl } from './config.ts'
 import { ApiError, errorKindForStatus } from './errors.ts'
 
 export type QueryValue = string | number | boolean | null | undefined
@@ -33,7 +33,8 @@ export function pathSegment(value: string): string {
 }
 
 export function createApiClient(options: ApiClientOptions = {}): ApiClient {
-  const baseUrl = options.baseUrl ?? apiBaseUrl
+  // A configured base URL without a trailing slash (e.g. '/api/v1') still resolves paths under it.
+  const baseUrl = options.baseUrl === undefined ? apiBaseUrl : normalizeBaseUrl(options.baseUrl)
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const fetchImpl = options.fetch ?? ((input, init) => globalThis.fetch(input, init))
 
@@ -67,7 +68,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     }
 
     if (!response.ok) {
-      const detail = await readErrorDetail(response)
+      const detail = await readErrorDetail(response, options.signal, timeout)
       throw new ApiError(
         errorKindForStatus(response.status),
         `The API returned HTTP ${response.status}.`,
@@ -119,12 +120,18 @@ function toRequestError(error: unknown, callerSignal: AbortSignal | undefined, t
   return new ApiError('network', 'The API could not be reached.', { cause: error })
 }
 
-async function readErrorDetail(response: Response): Promise<unknown> {
+async function readErrorDetail(
+  response: Response,
+  callerSignal: AbortSignal | undefined,
+  timeout: AbortSignal,
+): Promise<unknown> {
   try {
     const body: unknown = await response.json()
     if (body !== null && typeof body === 'object' && 'detail' in body) return body.detail
-  } catch {
-    // Not JSON; the status code is enough.
+  } catch (error) {
+    // Cancelled or timed out while reading the error body: report that, not the HTTP status.
+    if (callerSignal?.aborted || timeout.aborted) throw toRequestError(error, callerSignal, timeout)
+    // Otherwise the body is not JSON; the status code is enough.
   }
   return undefined
 }

@@ -49,6 +49,19 @@ describe('base URL', () => {
     expect(fetchMock.mock.calls[0][1]?.headers).toEqual({ Accept: 'application/json' })
   })
 
+  test.each(['/api/v1', 'http://127.0.0.1:8000/api/v1'])(
+    'a configured base URL without a trailing slash (%s) still resolves under it',
+    async (baseUrl) => {
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(json(200, { status: 'ok' }))
+
+      const client = createApiClient({ baseUrl, fetch: fetchMock })
+      await client.getJson('health')
+
+      expect(client.baseUrl).toBe(`${baseUrl}/`)
+      expect(requestedUrl(fetchMock).pathname).toBe('/api/v1/health')
+    },
+  )
+
   test('a configured absolute base URL is used as is', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(json(200, { status: 'ok' }))
 
@@ -147,6 +160,39 @@ describe('errors', () => {
     const fetchMock = vi.fn<typeof fetch>((_, init) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
     }))
+
+    const error = await failure(clientWith(fetchMock, '/api/v1/', 20).getJson('health'))
+
+    expect(isApiError(error, 'timeout')).toBe(true)
+  })
+})
+
+// An error response whose body never finishes; reading it fails once the request signal aborts.
+function stalledErrorResponse(status: number, signal: AbortSignal | null | undefined): Response {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      signal?.addEventListener('abort', () => controller.error(signal.reason))
+    },
+  })
+  return new Response(body, { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+describe('errors while reading an error response', () => {
+  test('a caller abort while reading a 503 body is an AbortError, not a server error', async () => {
+    const fetchMock = vi.fn<typeof fetch>((_, init) => Promise.resolve(stalledErrorResponse(503, init?.signal)))
+    const controller = new AbortController()
+
+    const request = clientWith(fetchMock).getJson('health', { signal: controller.signal })
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    controller.abort()
+    const error = await failure(request)
+
+    expect(isAbortError(error)).toBe(true)
+    expect(isApiError(error)).toBe(false)
+  })
+
+  test('a timeout while reading a 503 body is a timeout, not a server error', async () => {
+    const fetchMock = vi.fn<typeof fetch>((_, init) => Promise.resolve(stalledErrorResponse(503, init?.signal)))
 
     const error = await failure(clientWith(fetchMock, '/api/v1/', 20).getJson('health'))
 
