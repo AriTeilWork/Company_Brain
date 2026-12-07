@@ -1,18 +1,11 @@
 import type { ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useParams } from 'react-router-dom'
+import flameIcon from './assets/fire.svg'
 
 type PlaceholderPageProps = {
   title: string
   section: string
   message: ReactNode
-}
-
-function BrandMark() {
-  return (
-    <svg aria-hidden="true" className="brand-mark" viewBox="0 0 40 48">
-      <path d="M22.8 2.5c1.7 8.5-2.7 10.4-5.5 15.1-2.1 3.5-2.2 6.6.1 9.1.1-4.1 2.2-6.1 5.2-8.6-.4 4.7 5.2 7.3 5.2 13.5 0 6.9-4.9 11.6-11.2 11.6C9.2 43.2 4 38.3 4 31.7c0-5.5 3.6-9.2 7.7-13.2-.3 4.6 1.1 6.5 2.4 7.5C12.7 16 21.3 12.9 22.8 2.5Z" />
-    </svg>
-  )
 }
 
 function NavIcon({ name }: { name: 'customers' | 'devices' | 'guides' }) {
@@ -47,7 +40,7 @@ function AppLayout() {
     <div className="app-shell">
       <aside className="sidebar">
         <Link className="brand" to="/devices" aria-label="Company Brain home">
-          <BrandMark />
+          <img className="brand-mark" src={flameIcon} alt="" />
           <span className="brand-copy">
             <strong>Company Brain</strong>
             <span>Ember Island IT Services</span>

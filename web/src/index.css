@@ -63,7 +63,8 @@ a:focus-visible {
   width: 38px;
   height: 48px;
   flex: 0 0 auto;
-  fill: #f15a0b;
+  object-fit: contain;
+  filter: brightness(0) saturate(100%) invert(41%) sepia(90%) saturate(2995%) hue-rotate(354deg) brightness(98%) contrast(96%);
 }
 
 .brand-copy {
