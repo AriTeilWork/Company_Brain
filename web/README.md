@@ -1,7 +1,8 @@
 # Company Brain web client
 
 React 19, TypeScript and Vite. The browser version of the technician client.
-It has a typed API client (`src/api/`); the app shell and feature screens are
+It has responsive navigation and route placeholders for customers, devices,
+and support guides. The typed API client is in `src/api/`; feature screens are
 added in later tasks.
 
 ## Requirements
@@ -28,6 +29,20 @@ Run from `web/`:
 
 Use `npm install <package>` only when adding a dependency, and commit the
 updated `package-lock.json`.
+
+## Routes and navigation
+
+The browser routes are `/customers`, `/customers/:customerId`, `/devices`,
+`/devices/:deviceId`, `/guides`, and `/guides/:guideId`. The root route
+redirects to `/devices`; unknown paths show a not-found page. Each route can
+be opened directly in the Vite development server and refreshed. The production
+gateway must serve the SPA entry point for these frontend routes while
+continuing to proxy `/api/` requests to FastAPI.
+
+The navigation uses a left sidebar on wider screens and a compact top
+navigation on narrow screens. Current page content is intentionally a
+placeholder until the related feature issues are implemented; it contains no
+sample customer, device, agreement, ticket, or guide records.
 
 ## API configuration
 
@@ -99,8 +114,8 @@ web/
 ├── src/
 │   ├── api/            # API client, errors, request cancellation
 │   ├── main.tsx        # Mounts the React app
-│   ├── App.tsx         # Placeholder page
-│   ├── App.test.tsx    # Smoke test
+│   ├── App.tsx         # Shared shell, navigation, and route placeholders
+│   ├── App.test.tsx    # Navigation and route tests
 │   └── index.css
 ├── .env.example        # API configuration variables
 ├── vite.config.ts      # Vite build, dev proxy and Vitest settings
