@@ -35,9 +35,9 @@ updated `package-lock.json`.
 The browser routes are `/customers`, `/customers/:customerId`, `/devices`,
 `/devices/:deviceId`, `/guides`, and `/guides/:guideId`. The root route
 redirects to `/devices`; unknown paths show a not-found page. Each route can
-be opened directly in the Vite development server and refreshed. The production
-gateway must serve the SPA entry point for these frontend routes while
-continuing to proxy `/api/` requests to FastAPI.
+be opened directly and refreshed, both in the Vite development server and
+through the production gateway, which serves `index.html` for these routes and
+keeps forwarding `/api/` requests to FastAPI.
 
 The navigation uses a left sidebar on wider screens and a compact top
 navigation on narrow screens. Current page content is intentionally a
@@ -104,7 +104,9 @@ production build on pushes and pull requests that change `web/`.
 
 `npm run build` always writes to `web/dist/`: `index.html` plus hashed files in
 `dist/assets/`. The folder is recreated on each build and is not committed
-(`web/.gitignore`). Nginx will serve this folder in production (#112).
+(`web/.gitignore`). In production the gateway Nginx serves it from
+`/var/www/company-brain`, returns `index.html` for web routes and forwards
+`/api/` to FastAPI; see [Deploy the web client](../docs/deployment.md#deploy-the-web-client).
 
 ## Structure
 
