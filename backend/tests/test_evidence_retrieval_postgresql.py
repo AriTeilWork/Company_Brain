@@ -307,7 +307,7 @@ def test_ticket_retrieves_the_snapshot_and_handover_with_openable_citations(evid
     assert {observation.source_timestamp for observation in observations} == {"2026-11-20T15:45:00+02:00"}
     available = next(observation for observation in observations if observation.source_id == "LOAN-301")
     assert "was marked available" in available.text
-    assert "confirm current availability, a suitable unit and pickup" in available.text
+    assert "ticket reservations and assignments, and pickup arrangements require separate evidence" in available.text
     handover, = (passage for passage in result.passages if passage.kind == "handover")
     assert handover.source_timestamp == "2026-11-20T17:55:00+02:00"
     assert "confirm a suitable unit" in handover.text and "No pickup time has been promised" in handover.text

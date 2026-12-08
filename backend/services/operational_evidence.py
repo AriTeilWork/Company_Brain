@@ -62,8 +62,7 @@ def inventory_text(row: LoanInventoryObservation) -> str:
     return (
         f"Loan inventory observation from {row.source_file} at {helsinki_timestamp(row.observed_at)} (Europe/Helsinki). "
         f"{row.loan_device_id} ({row.model}) at {row.pickup_site} was marked {status} in the stock export. "
-        "A technician still needs to confirm current availability, a suitable unit and pickup. "
-        "The snapshot does not confirm an assignment or a pickup arrangement for any ticket."
+        "Current availability, ticket reservations and assignments, and pickup arrangements require separate evidence."
     )
 
 
