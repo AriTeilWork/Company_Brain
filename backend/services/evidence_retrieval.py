@@ -1,10 +1,8 @@
-"""Select citable evidence for an Ask question using PostgreSQL text search."""
-
 import re
 from calendar import month_name
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from itertools import zip_longest
 from typing import Literal
 from urllib.parse import quote
@@ -22,10 +20,20 @@ from models.source_passage import (
     GuidePassage,
 )
 from models.support_guide import SupportGuideRevision
+from models.support_ticket import SupportTicket
 from services.agreement_service import find_applicable_agreements
 from services.customer_service import get_customer
 from services.device_service import get_device
 from services.guide_service import current_guide_revisions, guide_reference_date
+from services.operational_evidence import (
+    find_handover,
+    find_inventory_observations,
+    handover_text,
+    helsinki_timestamp,
+    inventory_text,
+    operational_source_url,
+)
+from services.ticket_service import get_ticket
 
 GUIDE_LIMIT = 6
 AGREEMENT_LIMIT = 2
@@ -34,6 +42,8 @@ AFTER_HOURS_SEARCH_TERMS = '"after-hours" OR "duty technician" OR "duty queue"'
 
 _DEVICE_ID = re.compile(r"(?<![\w-])LT-\d+(?![\w-])", re.IGNORECASE | re.ASCII)
 _CUSTOMER_ID = re.compile(r"(?<![\w-])CUST-\d+(?![\w-])", re.IGNORECASE | re.ASCII)
+_TICKET_ID = re.compile(r"(?<![\w-])HD-\d+(?![\w-])", re.IGNORECASE | re.ASCII)
+_LOAN_DEVICE_ID = re.compile(r"(?<![\w-])LOAN-\d+(?![\w-])", re.IGNORECASE | re.ASCII)
 _MONTHS = {name.lower(): number for number, name in enumerate(month_name) if name}
 _INCIDENT_DATE = re.compile(
     r"\b(?P<iso>\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?)\b"
@@ -51,18 +61,25 @@ _AFTER_HOURS = re.compile(
 )
 _SUPPORT = re.compile(r"\b(?:support|handles?|duty|contact|call|escalate|procedure|coverage)\b", re.IGNORECASE)
 _AGREEMENT = re.compile(r"\b(?:agreement|contract|support plan)\b", re.IGNORECASE)
+_INVENTORY = re.compile(r"\b(?:inventory|stock)\b", re.IGNORECASE)
+_AVAILABILITY = re.compile(r"\b(?:availability|available|reservation|reserved)\b", re.IGNORECASE)
+_HANDOVER = re.compile(r"\b(?:hand[ -]?over|duty notes?)\b", re.IGNORECASE)
+_FULFILMENT = re.compile(r"\b(?:pick[ -]?up|suitable unit|assign\w*|confirm\w*|reserv\w*)\b", re.IGNORECASE)
+_TICKET_STATUS = re.compile(r"\b(?:status|what happened|what(?:'s| is) next|next steps?)\b", re.IGNORECASE)
+_POLICY = re.compile(r"\b(?:policy|eligib\w*|entitle\w*|cover\w*)\b", re.IGNORECASE)
+_OPERATIONAL_TOPICS = {"inventory", "handover"}
 
 
 @dataclass(frozen=True)
 class RecordReference:
-    kind: Literal["device", "customer", "agreement"]
+    kind: Literal["device", "customer", "agreement", "ticket"]
     record_id: str
     source_url: str
 
 
 @dataclass(frozen=True)
 class EvidencePassage:
-    kind: Literal["guide", "agreement"]
+    kind: Literal["guide", "agreement", "inventory", "handover"]
     passage_id: str
     source_id: str
     source_url: str
@@ -72,6 +89,7 @@ class EvidencePassage:
     heading: str | None = None
     heading_anchor: str | None = None
     page_number: int | None = None
+    source_timestamp: str | None = None
 
 
 @dataclass(frozen=True)
@@ -165,8 +183,24 @@ def _resolve_identifiers(
     return records, issues, None
 
 
-def _search_parts(question: str, customer_context: bool) -> list[_SearchPart]:
-    question = _INCIDENT_DATE.sub(" ", _CUSTOMER_ID.sub(" ", _DEVICE_ID.sub(" ", question)))
+def _resolve_ticket(
+    session: Session, ticket_id: str, records: list[RecordReference], issues: list[EvidenceIssue]
+) -> SupportTicket | None:
+    ticket = get_ticket(session, ticket_id)
+    if ticket is None:
+        issues.append(EvidenceIssue("unknown_ticket_id", (ticket_id,)))
+        return None
+    records.append(RecordReference("ticket", ticket_id, f"/api/v1/tickets/{quote(ticket_id, safe='')}"))
+    identifiers = {"device": ticket.device_id, "customer": ticket.customer_id}
+    for record in records:
+        if record.kind in identifiers and identifiers[record.kind] != record.record_id:
+            issues.append(EvidenceIssue(f"ticket_{record.kind}_mismatch", (ticket_id, record.record_id)))
+    return ticket
+
+
+def _search_parts(question: str, customer_context: bool, ticket_context: bool) -> list[_SearchPart]:
+    for pattern in (_TICKET_ID, _DEVICE_ID, _CUSTOMER_ID, _INCIDENT_DATE):
+        question = pattern.sub(" ", question)
     sentences = re.findall(r"[^.!?;\n]+[.!?;\n]?", question)
     questions = [sentence for sentence in sentences if sentence.endswith("?")]
     topics: dict[str, bool] = {}
@@ -179,6 +213,17 @@ def _search_parts(question: str, customer_context: bool) -> list[_SearchPart]:
             loan = bool(_LOAN.search(clause)) or clause.lower() in ("loan", "loans")
             after_hours = bool(_AFTER_HOURS.search(clause) and _SUPPORT.search(clause))
             agreement = bool(_AGREEMENT.search(clause))
+            policy = bool(agreement or after_hours or _POLICY.search(clause))
+            fulfilment = ticket_context and bool(_FULFILMENT.search(clause)) and not policy
+            inventory = bool(_LOAN_DEVICE_ID.search(clause) or _INVENTORY.search(clause) or fulfilment
+                             or (loan and not policy and _AVAILABILITY.search(clause)))
+            handover = bool(_HANDOVER.search(clause) or fulfilment or (ticket_context and _TICKET_STATUS.search(clause)))
+            if inventory:
+                topics["inventory"] = False
+            if handover:
+                topics["handover"] = False
+            if (inventory or handover) and not policy:
+                continue
             if loan:
                 topics["loan"] = topics.get("loan", False) or customer_context or agreement
             if after_hours:
@@ -186,7 +231,7 @@ def _search_parts(question: str, customer_context: bool) -> list[_SearchPart]:
             if not loan and not after_hours:
                 other_terms.append(clause)
     search_terms = {"loan": LOAN_SEARCH_TERMS, "after_hours": AFTER_HOURS_SEARCH_TERMS}
-    parts = [_SearchPart(topic, search_terms[topic], requires_agreement) for topic, requires_agreement in topics.items()]
+    parts = [_SearchPart(topic, search_terms.get(topic, ""), requires_agreement) for topic, requires_agreement in topics.items()]
     if other_terms:
         terms = " ".join(other_terms)
         parts.append(_SearchPart("question", terms, bool(_AGREEMENT.search(terms))))
@@ -241,6 +286,35 @@ def _agreement_evidence(passage: AgreementPassage, score: float) -> EvidencePass
     )
 
 
+def _operational_passages(
+    session: Session, topics: set[str], ticket: SupportTicket | None, day: date | None, loan_device_id: str | None
+) -> dict[str, list[EvidencePassage]]:
+    matches: dict[str, list[EvidencePassage]] = {topic: [] for topic in topics}
+    handover = find_handover(session, ticket.ticket_id, day) if ticket and "handover" in topics else None
+    if handover is not None:
+        timestamp = handover.handed_over_at.astimezone(UTC)
+        matches["handover"].append(EvidencePassage(
+            "handover", f"handover:{handover.ticket_id}:{timestamp.isoformat()}", handover.ticket_id,
+            operational_source_url("shift-handovers", handover.ticket_id, timestamp), handover_text(handover), 1.0,
+            source_timestamp=helsinki_timestamp(timestamp),
+        ))
+    if "inventory" in topics:
+        inventory_day = day
+        if inventory_day is None and ticket is not None:
+            inventory_day = _helsinki_date(handover.handed_over_at if handover else ticket.opened_at)
+        observations = find_inventory_observations(
+            session, inventory_day, loan_device_id, at_or_before=handover.handed_over_at if handover else None
+        )
+        for row in observations:
+            timestamp = row.observed_at.astimezone(UTC)
+            matches["inventory"].append(EvidencePassage(
+                "inventory", f"inventory:{row.loan_device_id}:{timestamp.isoformat()}", row.loan_device_id,
+                operational_source_url("loan-inventory", row.loan_device_id, timestamp), inventory_text(row), 1.0,
+                source_timestamp=helsinki_timestamp(timestamp),
+            ))
+    return matches
+
+
 def _select_passages(groups: Iterable[list[EvidencePassage]], limit: int) -> list[EvidencePassage]:
     selected: dict[str, EvidencePassage] = {}
     for row in zip_longest(*groups):
@@ -258,23 +332,41 @@ def retrieve_evidence(
     *,
     device_id: str | None = None,
     customer_id: str | None = None,
+    ticket_id: str | None = None,
     incident_at: date | datetime | None = None,
     guide_date: date | None = None,
 ) -> EvidenceResult:
-    """Return current guides and, for a resolved customer, the incident-date agreement evidence."""
     today = guide_reference_date()
     guide_date = guide_date or today
     records, issues, resolved_customer = _resolve_identifiers(session, question, device_id, customer_id)
+    ticket_context = ticket_id is not None or bool(_TICKET_ID.search(question))
+    ticket_id = _explicit_id(question, ticket_id, _TICKET_ID, "ticket", issues)
+    ticket = _resolve_ticket(session, ticket_id, records, issues) if ticket_id is not None else None
     customer_context = bool(records or issues)
     try:
-        incident_date = _helsinki_date(incident_at) if incident_at is not None else _question_date(question) or today
+        requested_day = _helsinki_date(incident_at) if incident_at is not None else _question_date(question)
     except ValueError:
         return EvidenceResult("insufficient_evidence", tuple(records), (), (*issues, EvidenceIssue("invalid_incident_date")))
 
-    parts = _search_parts(question, customer_context)
+    parts = _search_parts(question, customer_context, ticket_context)
+    policy_parts = [part for part in parts if part.name not in _OPERATIONAL_TOPICS]
+    operational_topics = {part.name for part in parts} & _OPERATIONAL_TOPICS
+    loan_device_id = _explicit_id(question, None, _LOAN_DEVICE_ID, "loan_device", issues) if operational_topics else None
+    if "handover" in operational_topics and not ticket_context:
+        issues.append(EvidenceIssue("ticket_required"))
     identifiers_resolved = not issues
+    operational_matches = (
+        _operational_passages(session, operational_topics, ticket, requested_day, loan_device_id)
+        if identifiers_resolved and operational_topics else {}
+    )
+
     agreement_id = None
-    if identifiers_resolved and resolved_customer:
+    if ticket is not None and policy_parts and resolved_customer is None and identifiers_resolved:
+        resolved_customer = ticket.customer_id
+        customer_url = f"/api/v1/customers/{quote(resolved_customer, safe='')}"
+        records.append(RecordReference("customer", resolved_customer, customer_url))
+    if policy_parts and identifiers_resolved and resolved_customer:
+        incident_date = requested_day or (_helsinki_date(ticket.opened_at) if ticket else today)
         agreements = find_applicable_agreements(session, resolved_customer, incident_date)
         if len(agreements) == 1:
             agreement = agreements[0]
@@ -292,7 +384,7 @@ def retrieve_evidence(
 
     guide_matches: dict[str, list[EvidencePassage]] = {}
     agreement_matches: dict[str, list[EvidencePassage]] = {}
-    for part in parts:
+    for part in policy_parts:
         query = part.tsquery()
         guide_matches[part.name] = [
             _guide_evidence(passage, score)
@@ -304,21 +396,24 @@ def retrieve_evidence(
                 for passage, score in session.execute(agreement_passage_matches(query, agreement_id))
             ]
 
-    agreement_order = sorted(parts, key=lambda part: not part.requires_agreement)
+    agreement_order = sorted(policy_parts, key=lambda part: not part.requires_agreement)
     pdfs = _select_passages(
         (agreement_matches[part.name] for part in agreement_order if part.name in agreement_matches),
         AGREEMENT_LIMIT,
     )
-    guides = _select_passages(guide_matches.values(), GUIDE_LIMIT)
-    selected = {passage.passage_id for passage in (*pdfs, *guides)}
+    operational = [passage for part in parts for passage in operational_matches.get(part.name, ())]
+    remaining = GUIDE_LIMIT + AGREEMENT_LIMIT - len(pdfs) - len(operational)
+    guides = _select_passages(guide_matches.values(), min(GUIDE_LIMIT, remaining))
+    passages = (*pdfs, *operational, *guides)
+    selected = {passage.passage_id for passage in passages}
     uncovered = []
     for part in parts:
         candidates = agreement_matches.get(part.name, [])
         if not part.requires_agreement:
-            candidates = candidates + guide_matches[part.name]
+            candidates = candidates + guide_matches.get(part.name, []) + operational_matches.get(part.name, [])
         if selected.isdisjoint(passage.passage_id for passage in candidates):
             uncovered.append(part.name)
     if not parts or uncovered:
         issues.append(EvidenceIssue("insufficient_evidence", tuple(uncovered)))
     status = "found" if identifiers_resolved and parts and not uncovered else "insufficient_evidence"
-    return EvidenceResult(status, tuple(records), (*pdfs, *guides), tuple(issues))
+    return EvidenceResult(status, tuple(records), passages, tuple(issues))
