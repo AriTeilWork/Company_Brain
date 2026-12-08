@@ -32,9 +32,58 @@ nginx -t && systemctl reload nginx
 | Path | Behaviour |
 | --- | --- |
 | `/health` | Gateway's own health check, returns `gateway ok` |
-| `/api/` | Forwarded unchanged to FastAPI on 10.0.3.123:8000 |
+| `/api/` | Forwarded unchanged to FastAPI on 10.0.3.123:8000; never answered by the web client |
 | `/api/v1/worker` and `/api/v1/worker/…` | HTTPS routes forwarded to FastAPI. The HTTP listener returns `403` for these paths |
-| `/` | Placeholder text (later: web frontend) |
+| `/assets/…` | Built web client files from `/var/www/company-brain/assets`, cached for a year (file names contain a content hash). A missing file is `404` |
+| Any other path, e.g. `/`, `/customers/CUST-002`, `/devices/LT-1042` | The web client's `index.html` (not cached), so direct links and refreshes work. The web client shows its own not-found page for unknown routes |
+
+### Deploy the web client
+
+The gateway serves the production build of `web/` (React/TypeScript) from
+`/var/www/company-brain`. That path is a symlink to one release folder, so a new
+version replaces the old one in a single step and a rollback only moves the
+link. Node.js is not needed on the gateway: build on a development machine.
+
+The browser only talks to the API through the gateway at `/api/v1/` on the same
+origin (the default `VITE_API_BASE_URL`), so no API address is configured for
+production. The web client never connects to PostgreSQL.
+
+1. Build from the commit you want to deploy (Windows PowerShell or a Unix shell):
+
+   ```sh
+   cd web
+   npm ci
+   npm run build
+   git rev-parse --short HEAD
+   tar -czf ../company-brain-web.tar.gz -C dist .
+   scp -P <gateway-ssh-port> ../company-brain-web.tar.gz root@<gateway-ssh-host>:/tmp/
+   ```
+
+2. On LXC 1, unpack it into a release folder named after the commit and switch the link:
+
+   ```bash
+   commit=<short-commit-hash>
+   release=/var/www/company-brain-releases/$commit
+   mkdir -p "$release"
+   tar -xzf /tmp/company-brain-web.tar.gz -C "$release"
+   test -f "$release/index.html"
+   chmod -R a+rX /var/www/company-brain-releases
+   ln -sfn "$release" /var/www/company-brain.new
+   mv -T /var/www/company-brain.new /var/www/company-brain
+   rm /tmp/company-brain-web.tar.gz
+   ```
+
+   `mv -T` renames the new link over the old one atomically. To roll back, run the
+   same two link commands with an earlier release folder. Remove old releases
+   from `/var/www/company-brain-releases` when they are no longer needed.
+
+3. The first time, or after changing `company-brain.conf`, install the
+   configuration and reload Nginx as shown above (`nginx -t && systemctl reload nginx`).
+   A new web build alone needs no reload.
+
+For local development the Vite dev server serves the client and proxies `/api/`
+to FastAPI (see [web/README.md](../web/README.md#api-configuration)).
+`npm run build` followed by `npm run preview` serves the production build locally.
 
 ### Worker HTTPS listener
 
@@ -202,6 +251,9 @@ systemctl restart postgresql
 | Gateway is public | `curl http://<public-web-address>/health` | `gateway ok` |
 | Backend health through gateway | `curl http://<public-web-address>/api/v1/health` | `{"status":"healthy"}` |
 | Backend reaches database through gateway | `curl http://<public-web-address>/api/v1/customers` | JSON list, e.g. `{"items":[],"total":0,"limit":20,"offset":0}` |
+| Web client is served | Open `http://<public-web-address>/` in a browser | Company Brain web client (redirects to Devices) |
+| Web routes survive refresh | Open `http://<public-web-address>/devices/LT-1042` directly and refresh | Same page, not an Nginx 404 |
+| API is not a web route | `curl -i http://<public-web-address>/api/v1/devices/LT-9999` | `404` with JSON `{"detail":"Device not found"}` from FastAPI |
 | Migrations are applied | `alembic current` (LXC 2, see above) | Revision ending with `(head)` |
 | Backend runs | `systemctl status company-brain-backend` (LXC 2) | `active (running)` |
 | Backend reaches database | `psql "$DATABASE_URL" -c "SELECT current_user;"` (LXC 2) | `company_brain` |
