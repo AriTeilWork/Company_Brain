@@ -29,11 +29,21 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       # Throwaway database that exists only for this CI job.
       DATABASE_URL: postgresql://company_brain:ci-only-password@localhost:5432/company_brain
       COMPANY_BRAIN_TEST_POSTGRES: "1"
       COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS: "1"
+      COMPANY_BRAIN_TEST_REDIS_URL: redis://localhost:6379/0
     defaults:
       run:
         working-directory: backend

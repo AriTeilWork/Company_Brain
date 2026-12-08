@@ -10,10 +10,11 @@ Only the environment changes:
 Real environment variables always take precedence over the ``.env`` file.
 """
 
+import re
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import PostgresDsn, SecretStr, TypeAdapter, field_validator
+from pydantic import Field, PostgresDsn, SecretStr, TypeAdapter, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/core/config.py -> repository root
@@ -62,3 +63,37 @@ def get_settings() -> Settings:
     ``pydantic.ValidationError`` when database settings are first requested.
     """
     return Settings()
+
+
+class AskSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="ASK_",
+        env_file=_REPO_ROOT_ENV,
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
+
+    enabled: bool = False
+    redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
+    worker_tokens: dict[str, SecretStr] = Field(default_factory=dict)
+    lease_seconds: int = Field(default=90, ge=1)
+    max_attempts: int = Field(default=3, ge=1)
+    job_timeout_seconds: int = Field(default=300, ge=1)
+    result_ttl_seconds: int = Field(default=300, ge=1)
+
+    @field_validator("worker_tokens")
+    @classmethod
+    def _validate_worker_tokens(cls, value: dict[str, SecretStr]) -> dict[str, SecretStr]:
+        tokens = [token.get_secret_value() for token in value.values()]
+        if any(not worker_id.strip() for worker_id in value):
+            raise ValueError("ASK_WORKER_TOKENS requires nonempty worker IDs")
+        if len(set(tokens)) != len(tokens) or any(not re.fullmatch(r"[A-Za-z0-9_-]{32,}", t) for t in tokens):
+            raise ValueError("ASK_WORKER_TOKENS requires distinct URL-safe tokens of at least 32 characters")
+        return value
+
+
+@lru_cache
+def get_ask_settings() -> AskSettings:
+    return AskSettings()
