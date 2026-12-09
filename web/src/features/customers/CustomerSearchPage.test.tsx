@@ -175,4 +175,20 @@ describe('customer search', () => {
     expect((screen.getByLabelText('Search customers') as HTMLInputElement).value).toBe('West')
     expect(requests()[0].searchParams.get('offset')).toBe('20')
   })
+
+  test('an offset past the last page offers a way back to the results', async () => {
+    fetchMock
+      .mockResolvedValueOnce(page([], 25, 100))
+      .mockResolvedValueOnce(page([customer(21), customer(22), customer(23), customer(24), customer(25)], 25, 20))
+    renderAt('/customers?q=Customer&offset=100')
+
+    expect(await screen.findByText(/past the end of the results\. 25 customers match/)).toBeTruthy()
+    expect(screen.queryByText('No matching customers found.')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to last page' }))
+
+    expect(await screen.findByText('Customer 25')).toBeTruthy()
+    expect(screen.getByText('21–25 of 25')).toBeTruthy()
+    expect(requests()[1].searchParams.get('offset')).toBe('20')
+  })
 })

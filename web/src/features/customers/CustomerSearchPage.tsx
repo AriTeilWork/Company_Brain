@@ -93,7 +93,24 @@ export function CustomerSearchPage() {
             </button>
           </div>
         )}
-        {page && page.items.length === 0 && <p className="state-message">No matching customers found.</p>}
+        {page && page.items.length === 0 && page.total === 0 && (
+          <p className="state-message">No matching customers found.</p>
+        )}
+        {/* An old bookmark or history entry can point past the last page. */}
+        {page && page.items.length === 0 && page.total > 0 && (
+          <div className="state-message">
+            <p>
+              This page is past the end of the results. {page.total} {page.total === 1 ? 'customer matches' : 'customers match'}.
+            </p>
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => goToOffset(Math.floor((page.total - 1) / page.limit) * page.limit)}
+            >
+              Go to last page
+            </button>
+          </div>
+        )}
 
         {page && page.items.length > 0 && (
           <>
