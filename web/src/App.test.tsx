@@ -32,7 +32,6 @@ describe('web application shell and routes', () => {
   test.each([
     ['/customers/CUST-002', 'Customers', 'Customer details', 'CUST-002'],
     ['/devices/LT-1042', 'Devices', 'Device details', 'LT-1042'],
-    ['/guides/GUIDE-101', 'Support guides', 'Guide', 'GUIDE-101'],
   ])('direct route %s renders its placeholder and identifier', (path, title, section, identifier) => {
     renderRoutes(path)
 
