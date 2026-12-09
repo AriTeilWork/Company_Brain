@@ -5,6 +5,8 @@ export { ApiError, errorKindForStatus, isAbortError, isApiError } from './errors
 export type { ApiErrorKind } from './errors.ts'
 export type { ListResponse } from './types.ts'
 export { useLatestRequest } from './useLatestRequest.ts'
+export { GUIDE_PAGE_SIZE, searchGuides } from './guides.ts'
+export type { GuideDetail, GuideSummary } from './guides.ts'
 export {
   CUSTOMER_DEVICE_LIMIT,
   CUSTOMER_PAGE_SIZE,

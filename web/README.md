@@ -39,6 +39,11 @@ be opened directly and refreshed, both in the Vite development server and
 through the production gateway, which serves `index.html` for these routes and
 keeps forwarding `/api/` requests to FastAPI.
 
+The `/guides` route searches current published guides through
+`GET /api/v1/guides?q=...&limit=...&offset=...`. Search terms and pagination
+are kept in the URL. Selecting a result loads its current published revision
+from `GET /api/v1/guides/{guide_id}`; rendering the Markdown body is handled by
+a later feature.
 `/customers` searches customers by ID or organisation name. The submitted
 search and page are kept in the address (`/customers?q=West+Quay&offset=20`),
 so refresh and the back button keep them, and a result opens
@@ -55,9 +60,8 @@ Each laptop links to `/devices/:deviceId`.
 links to its customer page.
 
 The navigation uses a left sidebar on wider screens and a compact top
-navigation on narrow screens. Current page content is intentionally a
-placeholder until the related feature issues are implemented; it contains no
-sample customer, device, agreement, ticket, or guide records.
+navigation on narrow screens. The web client contains no fabricated customer,
+device, agreement, ticket, or guide records.
 
 ## API configuration
 
@@ -129,9 +133,10 @@ production build on pushes and pull requests that change `web/`.
 web/
 ├── index.html          # HTML entry point
 ├── src/
-│   ├── api/            # API client, errors, request cancellation
+│   ├── api/            # API client, errors, request cancellation, API models
+│   ├── features/       # Feature screens
 │   ├── main.tsx        # Mounts the React app
-│   ├── App.tsx         # Shared shell, navigation, and route placeholders
+│   ├── App.tsx         # Shared shell, navigation, and route declarations
 │   ├── App.test.tsx    # Navigation and route tests
 │   └── index.css
 ├── .env.example        # API configuration variables

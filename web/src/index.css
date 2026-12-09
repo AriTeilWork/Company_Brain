@@ -300,6 +300,12 @@ code {
   }
 }
 
+.search-form {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
 /* Shared search, result and state styles (#104) */
 
 .visually-hidden {
@@ -309,12 +315,6 @@ code {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
-}
-
-.search-form {
-  display: flex;
-  gap: 14px;
-  margin-bottom: 24px;
 }
 
 .search-input {
@@ -384,6 +384,10 @@ button:focus-visible {
   line-height: 1.6;
 }
 
+.state-error {
+  color: #a3261a;
+}
+
 .state-message p {
   margin: 0 0 12px;
 }
@@ -417,6 +421,7 @@ button:focus-visible {
   font-size: 17px;
 }
 
+.guide-metadata,
 .result-link span {
   color: #66727c;
   font-size: 14px;
@@ -431,18 +436,34 @@ button:focus-visible {
   color: #52606b;
 }
 
-/* Customer details (#105) */
+.guide-detail {
+  display: grid;
+  gap: 16px;
+}
 
-.results-card + .results-card {
-  margin-top: 20px;
+.guide-detail .section-heading {
+  margin-top: 5px;
+}
+
+.guide-detail .state-message,
+.guide-metadata {
+  margin: 0 0 0 14px;
 }
 
 .back-link {
+  width: fit-content;
   display: inline-block;
   margin-bottom: 16px;
   color: #96300a;
   font-weight: 600;
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
+}
+
+/* Customer details (#105) */
+
+.results-card + .results-card {
+  margin-top: 20px;
 }
 
 .detail-list {

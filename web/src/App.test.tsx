@@ -29,17 +29,6 @@ describe('web application shell and routes', () => {
     expect(screen.getByRole('link', { name: 'Support guides' }).getAttribute('aria-current')).toBe('page')
   })
 
-  test.each([
-    ['/guides/GUIDE-101', 'Support guides', 'Guide', 'GUIDE-101'],
-  ])('direct route %s renders its placeholder and identifier', (path, title, section, identifier) => {
-    renderRoutes(path)
-
-    expect(screen.getByRole('heading', { level: 1, name: title })).toBeTruthy()
-    expect(screen.getByRole('heading', { level: 2, name: section })).toBeTruthy()
-    expect(screen.getByRole('link', { name: title }).getAttribute('aria-current')).toBe('page')
-    expect(screen.getByText(identifier)).toBeTruthy()
-  })
-
   test('unknown routes show a not-found page and keep primary navigation available', () => {
     renderRoutes('/not-a-section')
 
