@@ -299,3 +299,145 @@ code {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Shared search, result and state styles (#104) */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.search-form {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.search-input {
+  min-width: 0;
+  flex: 1;
+  min-height: 48px;
+  border: 1px solid #d9d3ce;
+  border-radius: 8px;
+  padding: 0 16px;
+  background: #fff;
+  color: #1b2631;
+  font: inherit;
+  font-size: 16px;
+}
+
+.search-input:focus-visible,
+button:focus-visible {
+  outline: 3px solid #f47b3a;
+  outline-offset: 2px;
+}
+
+.primary-button,
+.secondary-button {
+  min-height: 44px;
+  border-radius: 7px;
+  padding: 0 20px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.primary-button {
+  border: 0;
+  background: #b73e12;
+  color: #fff;
+}
+
+.primary-button:hover {
+  background: #96300a;
+}
+
+.secondary-button {
+  border: 1px solid #ddd6d0;
+  background: #fff;
+  color: #2b3a47;
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: #f5f0ec;
+}
+
+.secondary-button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.results-card {
+  border: 1px solid #e6e1dd;
+  border-radius: 8px;
+  padding: 22px 24px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(22 37 51 / 4%);
+}
+
+.state-message {
+  margin: 18px 0 0 14px;
+  color: #52606b;
+  line-height: 1.6;
+}
+
+.state-message p {
+  margin: 0 0 12px;
+}
+
+.state-error p {
+  color: #a3261a;
+}
+
+.result-list {
+  display: grid;
+  gap: 4px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.result-link {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-radius: 6px;
+  padding: 12px 14px;
+  text-decoration: none;
+}
+
+.result-link:hover {
+  background: #fcf3ed;
+}
+
+.result-link strong {
+  font-size: 17px;
+}
+
+.result-link span {
+  color: #66727c;
+  font-size: 14px;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  color: #52606b;
+}
+
+@media (max-width: 760px) {
+  .search-form {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .results-card {
+    padding: 19px 17px;
+  }
+}

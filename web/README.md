@@ -39,6 +39,11 @@ be opened directly and refreshed, both in the Vite development server and
 through the production gateway, which serves `index.html` for these routes and
 keeps forwarding `/api/` requests to FastAPI.
 
+`/customers` searches customers by ID or organisation name. The submitted
+search and page are kept in the address (`/customers?q=West+Quay&offset=20`),
+so refresh and the back button keep them, and a result opens
+`/customers/:customerId`.
+
 The navigation uses a left sidebar on wider screens and a compact top
 navigation on narrow screens. Current page content is intentionally a
 placeholder until the related feature issues are implemented; it contains no
