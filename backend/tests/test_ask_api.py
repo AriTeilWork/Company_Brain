@@ -36,8 +36,8 @@ def api(monkeypatch):
         yield client
 
 
-def submit(client):
-    accepted = client.post(ASK, json={"question": "Can I borrow a laptop?"})
+def submit(client, question="Can I borrow a laptop?"):
+    accepted = client.post(ASK, json={"question": question})
     assert accepted.status_code == 202
     job = accepted.json()
     url = f"{ASK}/{job['job_id']}"
@@ -133,6 +133,40 @@ def test_poll_is_private_and_only_one_worker_gets_the_lease(api, ask_redis):
     assert result["answer"] == "Coverage is included."
     assert [(source["passage_id"], source["source_url"]) for source in result["sources"]] == [
         (PASSAGE.passage_id, PASSAGE.source_url),
+    ]
+
+
+def test_ask_preserves_inventory_and_handover_citations(api, ask_redis, monkeypatch):
+    passages = (
+        EvidencePassage(
+            "inventory", "inventory:LOAN-301:2026-11-20T13:45:00+00:00", "LOAN-301",
+            "/api/v1/evidence/loan-inventory/LOAN-301?at=2026-11-20T13%3A45%3A00%2B00%3A00",
+            "The inventory observation marked LOAN-301 available.", 1.0,
+            source_timestamp="2026-11-20T15:45:00+02:00",
+        ),
+        EvidencePassage(
+            "handover", "handover:HD-230:2026-11-20T15:55:00+00:00", "HD-230",
+            "/api/v1/evidence/shift-handovers/HD-230?at=2026-11-20T15%3A55%3A00%2B00%3A00",
+            "The handover says availability still needs to be confirmed.", 1.0,
+            source_timestamp="2026-11-20T17:55:00+02:00",
+        ),
+    )
+    monkeypatch.setattr(ask, "retrieve_evidence", lambda *args, **kwargs: EvidenceResult("found", (), passages, ()))
+    url, owner = submit(api, "What do the inventory and the shift handover for HD-230 say?")
+    lease_response = claim(api)
+    assert lease_response.status_code == 200
+    lease = lease_response.json()
+    cited_ids = [passage.passage_id for passage in passages]
+    assert [row["passage_id"] for row in lease["evidence"]] == cited_ids
+    answer = {"status": "answered", "answer": "Availability needs to be confirmed.", "cited_passage_ids": cited_ids}
+    assert complete(api, lease, answer).status_code == 204
+
+    response = api.get(url, headers=owner)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "answered"
+    assert [(source["kind"], source["source_url"], source["source_timestamp"]) for source in result["sources"]] == [
+        (passage.kind, passage.source_url, passage.source_timestamp) for passage in passages
     ]
 
 
