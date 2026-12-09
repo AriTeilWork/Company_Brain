@@ -51,8 +51,11 @@ so refresh and the back button keep them, and a result opens
 
 `/customers/:customerId` loads the customer from `GET /api/v1/customers/{id}`
 and its registered laptops from `GET /api/v1/customers/{id}/devices`
-separately, so a failure loading laptops still shows the customer details.
-Each laptop links to `/devices/:deviceId`.
+and support agreements from `GET /api/v1/customers/{id}/agreements`
+independently, so a failure loading either list still shows the customer
+details and other successful data. Agreement rows show their inclusive validity
+dates and open the original PDF in a new browser tab. Each laptop links to
+`/devices/:deviceId`.
 
 `/devices` looks up one laptop by its exact ID through
 `GET /api/v1/devices/{id}` (there is no device search) and opens

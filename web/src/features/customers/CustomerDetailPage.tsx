@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import {
   errorMessage,
+  agreementPdfHref,
+  listCustomerAgreements,
   getCustomer,
   isAbortError,
   isApiError,
   listCustomerDevices,
   useLatestRequest,
 } from '../../api/index.ts'
-import type { CustomerDevice, CustomerSummary, ListResponse } from '../../api/index.ts'
+import type { CustomerAgreement, CustomerDevice, CustomerSummary, ListResponse } from '../../api/index.ts'
 
 type Outcome<T> = { status: 'loaded'; value: T } | { status: 'not-found' } | { status: 'error'; message: string }
 
@@ -55,6 +57,11 @@ export function CustomerDetailPage() {
   const { customerId = '' } = useParams()
   const customer = useCustomerResource<CustomerSummary>(customerId, getCustomer, 'customer')
   const devices = useCustomerResource<ListResponse<CustomerDevice>>(customerId, listCustomerDevices, 'laptop')
+  const agreements = useCustomerResource<ListResponse<CustomerAgreement>>(
+    customerId,
+    listCustomerAgreements,
+    'agreement',
+  )
   const notFound = customer.current?.status === 'not-found'
   const backTo = `/customers${searchFromState(useLocation().state)}`
 
@@ -110,6 +117,29 @@ export function CustomerDetailPage() {
             <ErrorState message={devices.current.message} onRetry={devices.retry} />
           )}
           {devices.current?.status === 'loaded' && <DeviceList page={devices.current.value} />}
+        </section>
+      )}
+
+      {!notFound && (
+        <section
+          className="results-card"
+          aria-labelledby="customer-agreements-title"
+          aria-busy={agreements.current === null}
+        >
+          <div className="section-heading">
+            <span className="section-marker" aria-hidden="true" />
+            <h2 id="customer-agreements-title">Support agreements</h2>
+          </div>
+
+          {agreements.current === null && (
+            <p className="state-message" role="status">
+              Loading agreements…
+            </p>
+          )}
+          {agreements.current?.status === 'error' && (
+            <ErrorState message={agreements.current.message} onRetry={agreements.retry} />
+          )}
+          {agreements.current?.status === 'loaded' && <AgreementList page={agreements.current.value} />}
         </section>
       )}
     </div>
@@ -170,6 +200,47 @@ function DeviceList({ page }: { page: ListResponse<CustomerDevice> }) {
       {page.total > page.items.length && (
         <p className="state-message">
           Showing the first {page.items.length} of {page.total} laptops.
+        </p>
+      )}
+    </>
+  )
+}
+
+function AgreementList({ page }: { page: ListResponse<CustomerAgreement> }) {
+  if (page.items.length === 0) {
+    return <p className="state-message">No support agreements are registered to this customer.</p>
+  }
+
+  return (
+    <>
+      <ul className="result-list agreement-list">
+        {page.items.map((agreement) => (
+          <li className="agreement-item" key={agreement.agreement_id}>
+            <div className="agreement-details">
+              <strong>{agreement.title}</strong>
+              <span>
+                {agreement.agreement_id} · {agreement.support_plan}
+              </span>
+              <span>
+                Valid {agreement.valid_from} – {agreement.valid_until} (inclusive)
+              </span>
+            </div>
+            <a
+              className="secondary-button agreement-open"
+              href={agreementPdfHref(agreement.pdf_url)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open PDF
+              {' '}
+              <span className="visually-hidden">for {agreement.agreement_id}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      {page.total > page.items.length && (
+        <p className="state-message">
+          Showing the first {page.items.length} of {page.total} agreements.
         </p>
       )}
     </>

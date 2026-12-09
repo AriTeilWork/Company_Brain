@@ -492,6 +492,44 @@ button:focus-visible {
   font-size: 14px;
 }
 
+.agreement-list {
+  gap: 8px;
+}
+
+.agreement-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid #eee9e5;
+  padding: 12px 14px;
+}
+
+.agreement-item:last-child {
+  border-bottom: 0;
+}
+
+.agreement-details {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.agreement-details span {
+  color: #66727c;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.agreement-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
 @media (max-width: 760px) {
   .search-form {
     flex-direction: column;
@@ -504,5 +542,10 @@ button:focus-visible {
 
   .detail-list {
     grid-template-columns: 1fr;
+  }
+
+  .agreement-item {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
