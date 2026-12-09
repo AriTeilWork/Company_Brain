@@ -16,10 +16,23 @@ services:
       timeout: 3s
       retries: 10
 
+  redis:
+    image: redis:7.4-alpine
+    profiles: [ask]
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
   backend:
     build: ./backend
     environment:
       DATABASE_URL: "${COMPOSE_DATABASE_URL:-postgresql://${POSTGRES_USER:-company_brain}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-company_brain}}"
+      ASK_ENABLED: "${ASK_ENABLED:-false}"
+      ASK_REDIS_URL: "${COMPOSE_ASK_REDIS_URL:-redis://redis:6379/0}"
+      ASK_WORKER_TOKENS: "${ASK_WORKER_TOKENS:-}"
+      ASK_JOB_TIMEOUT_SECONDS: "${ASK_JOB_TIMEOUT_SECONDS:-300}"
+      ASK_RESULT_TTL_SECONDS: "${ASK_RESULT_TTL_SECONDS:-300}"
+      ASK_LEASE_SECONDS: "${ASK_LEASE_SECONDS:-90}"
+      ASK_MAX_ATTEMPTS: "${ASK_MAX_ATTEMPTS:-3}"
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

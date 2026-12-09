@@ -129,6 +129,11 @@ convert it to local time for display. Revision `0043_ticket_history_indexes`
 adds the `(customer_id, opened_at)` and `(device_id, opened_at)` indexes used by
 the history lists.
 
+## Ask and inference workers
+
+See the [Ask and worker API contract](../docs/ask-api.md) for request schemas,
+polling, worker credentials, Redis configuration, and retry behavior.
+
 Stop with `Ctrl+C`. Use `--reload` only during development.
 
 ## Running tests
@@ -152,6 +157,8 @@ Install the development dependencies and run pytest from `backend/`.
 Pytest discovers the existing `unittest` tests and new pytest tests. The default
 suite uses isolated test data and does not require a running PostgreSQL instance.
 See [database tests](database/README.md#tests) for optional PostgreSQL checks.
+Set `COMPANY_BRAIN_TEST_REDIS_URL` to an isolated Redis test instance to run the
+Ask queue integration tests.
 To run pytest from the repository root, pass `-c backend/pytest.ini`.
 
 ### Docker
