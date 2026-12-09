@@ -94,7 +94,7 @@ describe('customer search', () => {
     fireEvent.click(await screen.findByRole('link', { name: /West Quay Accounting/ }))
 
     expect(screen.getByRole('heading', { level: 2, name: 'Customer details' })).toBeTruthy()
-    expect(screen.getByText('CUST-002')).toBeTruthy()
+    expect(requests().some((url) => url.pathname === '/api/v1/customers/CUST-002')).toBe(true)
   })
 
   test('pagination follows the API and keeps the search', async () => {

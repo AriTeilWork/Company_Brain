@@ -452,10 +452,39 @@ button:focus-visible {
 
 .back-link {
   width: fit-content;
+  display: inline-block;
+  margin-bottom: 16px;
   color: #96300a;
   font-weight: 600;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
+}
+
+/* Customer details (#105) */
+
+.results-card + .results-card {
+  margin-top: 20px;
+}
+
+.detail-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+  margin: 16px 0 0 14px;
+}
+
+.detail-list dt {
+  color: #66727c;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.detail-list dd {
+  margin: 4px 0 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 760px) {
@@ -466,5 +495,9 @@ button:focus-visible {
 
   .results-card {
     padding: 19px 17px;
+  }
+
+  .detail-list {
+    grid-template-columns: 1fr;
   }
 }

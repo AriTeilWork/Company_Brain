@@ -9,4 +9,12 @@ export { GUIDE_PAGE_SIZE, searchGuides } from './guides.ts'
 export type { GuideDetail, GuideSummary } from './guides.ts'
 export { CUSTOMER_PAGE_SIZE, searchCustomers } from './customers.ts'
 export type { CustomerSummary } from './customers.ts'
+export {
+  CUSTOMER_DEVICE_LIMIT,
+  CUSTOMER_PAGE_SIZE,
+  getCustomer,
+  listCustomerDevices,
+  searchCustomers,
+} from './customers.ts'
+export type { CustomerDevice, CustomerSummary } from './customers.ts'
 export { errorMessage } from './errorMessage.ts'
