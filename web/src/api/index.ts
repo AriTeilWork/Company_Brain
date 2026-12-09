@@ -7,8 +7,6 @@ export type { ListResponse } from './types.ts'
 export { useLatestRequest } from './useLatestRequest.ts'
 export { GUIDE_PAGE_SIZE, searchGuides } from './guides.ts'
 export type { GuideDetail, GuideSummary } from './guides.ts'
-export { CUSTOMER_PAGE_SIZE, searchCustomers } from './customers.ts'
-export type { CustomerSummary } from './customers.ts'
 export {
   CUSTOMER_DEVICE_LIMIT,
   CUSTOMER_PAGE_SIZE,
