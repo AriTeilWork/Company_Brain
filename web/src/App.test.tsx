@@ -1,11 +1,45 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, test } from 'vitest'
-import App from './App.tsx'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, test } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { AppRoutes } from './App.tsx'
 
 afterEach(cleanup)
 
-test('renders the Company Brain placeholder page', () => {
-  render(<App />)
+function renderRoutes(path = '/devices') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppRoutes />
+    </MemoryRouter>,
+  )
+}
 
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Company Brain')
+describe('web application shell and routes', () => {
+  test('navigation changes pages and marks the active section', () => {
+    renderRoutes()
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Devices' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Devices' }).getAttribute('aria-current')).toBe('page')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Customers' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Customers' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Customers' }).getAttribute('aria-current')).toBe('page')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Support guides' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Support guides' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Support guides' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  test('unknown routes show a not-found page and keep primary navigation available', () => {
+    renderRoutes('/not-a-section')
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeTruthy()
+    expect(screen.getByText('Check the address or choose a section from the navigation.')).toBeTruthy()
+    expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeTruthy()
+  })
+
+  test('the application root redirects to the device lookup placeholder', () => {
+    renderRoutes('/')
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Devices' })).toBeTruthy()
+  })
 })

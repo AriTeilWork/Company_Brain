@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import websearch_to_tsquery
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.schema import CreateSchema, DropSchema
 
+from conftest import WORKER_A
 from database.session import get_engine, get_session
 from main import app
 from models.operational_evidence import LoanInventoryObservation, ShiftHandover
@@ -98,6 +99,53 @@ def evidence_db(tmp_path, make_pdf):
 
 def _keys(result):
     return {(passage.source_id, passage.page_number or passage.heading_anchor) for passage in result.passages}
+
+
+@pytest.mark.parametrize(("incident_at", "agreement_id"), [
+    (None, AGREEMENT_ID),
+    ("2026-10-01T00:00:00+07:00", "AGR-002-2026A"),
+])
+def test_ask_returns_resolving_sources_from_postgresql(evidence_db, ask_redis, monkeypatch, incident_at, agreement_id):
+    def override_session():
+        with evidence_db() as session:
+            yield session
+
+    monkeypatch.setitem(app.dependency_overrides, get_session, override_session)
+    monkeypatch.setitem(app.dependency_overrides, guide_reference_date, lambda: DAY)
+    worker = {"Authorization": f"Bearer {WORKER_A}"}
+    with TestClient(app) as client, patch("services.evidence_retrieval.guide_reference_date", return_value=DAY):
+        accepted = client.post("/api/v1/ask", json={"question": QUESTION, "incident_at": incident_at})
+        assert accepted.status_code == 202
+        job = accepted.json()
+        lease = client.post("/api/v1/worker/jobs/claim", headers=worker).json()
+        assert lease["job_id"] == job["job_id"]
+        cited_ids = [row["passage_id"] for row in lease["evidence"]]
+        completed = client.post(
+            f"/api/v1/worker/jobs/{job['job_id']}/result",
+            headers={**worker, "X-Worker-Lease-Token": lease["lease_token"]},
+            json={"status": "answered", "answer": "Loan coverage is included.", "cited_passage_ids": cited_ids},
+        )
+        assert completed.status_code == 204
+        answer = client.get(
+            accepted.headers["location"], headers={"Authorization": f"Bearer {job['poll_token']}"},
+        ).json()
+        assert answer["status"] == "answered"
+        expected = (EXPECTED - {(AGREEMENT_ID, 1)}) | {(agreement_id, 1)}
+        assert expected <= {
+            (source["source_id"], source["page_number"] or source["heading_anchor"]) for source in answer["sources"]
+        }
+        assert {source["source_id"] for source in answer["sources"] if source["kind"] == "agreement"} == {agreement_id}
+        assert [source["passage_id"] for source in answer["sources"]] == cited_ids
+        for source in answer["sources"]:
+            url, fragment = urldefrag(source["source_url"])
+            response = client.get(url)
+            assert response.status_code == 200
+            if source["kind"] == "guide":
+                assert fragment == source["heading_anchor"]
+                assert response.json()["version"] == source["version"]
+            else:
+                assert fragment == f"page={source['page_number']}"
+                assert response.headers["content-type"] == "application/pdf"
 
 
 def test_scenario_retrieves_the_clause_and_both_guides_with_resolving_sources(evidence_db, monkeypatch):
