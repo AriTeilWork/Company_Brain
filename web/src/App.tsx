@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useParams } from 'react-router-dom'
 import flameIcon from './assets/fire.svg'
+import { GuideDetailPage } from './features/guides/GuideDetailPage.tsx'
+import { GuideSearchPage } from './features/guides/GuideSearchPage.tsx'
 import { CustomerDetailPage } from './features/customers/CustomerDetailPage.tsx'
 import { CustomerSearchPage } from './features/customers/CustomerSearchPage.tsx'
 
@@ -105,27 +107,6 @@ function DeviceDetailPage() {
       title="Devices"
       section="Device details"
       message={<>Details for <code>{deviceId}</code> will be available in a later feature.</>}
-    />
-  )
-}
-
-function GuideSearchPage() {
-  return (
-    <PlaceholderPage
-      title="Support guides"
-      section="Guide search"
-      message="Support guide search will be available in a later feature."
-    />
-  )
-}
-
-function GuideDetailPage() {
-  const { guideId } = useParams()
-  return (
-    <PlaceholderPage
-      title="Support guides"
-      section="Guide"
-      message={<>Guide <code>{guideId}</code> will be available in a later feature.</>}
     />
   )
 }
