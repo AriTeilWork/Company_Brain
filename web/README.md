@@ -49,6 +49,11 @@ and its registered laptops from `GET /api/v1/customers/{id}/devices`
 separately, so a failure loading laptops still shows the customer details.
 Each laptop links to `/devices/:deviceId`.
 
+`/devices` looks up one laptop by its exact ID through
+`GET /api/v1/devices/{id}` (there is no device search) and opens
+`/devices/:deviceId`, which can also be opened directly. The device's customer
+links to its customer page.
+
 The navigation uses a left sidebar on wider screens and a compact top
 navigation on narrow screens. Current page content is intentionally a
 placeholder until the related feature issues are implemented; it contains no

@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useParam
 import flameIcon from './assets/fire.svg'
 import { CustomerDetailPage } from './features/customers/CustomerDetailPage.tsx'
 import { CustomerSearchPage } from './features/customers/CustomerSearchPage.tsx'
+import { DeviceLookupPage } from './features/devices/DeviceLookupPage.tsx'
 
 type PlaceholderPageProps = {
   title: string
@@ -88,27 +89,6 @@ function PlaceholderPage({ title, section, message }: PlaceholderPageProps) {
   )
 }
 
-function DeviceSearchPage() {
-  return (
-    <PlaceholderPage
-      title="Devices"
-      section="Device lookup"
-      message="Device lookup will be available in a later feature."
-    />
-  )
-}
-
-function DeviceDetailPage() {
-  const { deviceId } = useParams()
-  return (
-    <PlaceholderPage
-      title="Devices"
-      section="Device details"
-      message={<>Details for <code>{deviceId}</code> will be available in a later feature.</>}
-    />
-  )
-}
-
 function GuideSearchPage() {
   return (
     <PlaceholderPage
@@ -147,8 +127,8 @@ export function AppRoutes() {
         <Route index element={<Navigate to="/devices" replace />} />
         <Route path="customers" element={<CustomerSearchPage />} />
         <Route path="customers/:customerId" element={<CustomerDetailPage />} />
-        <Route path="devices" element={<DeviceSearchPage />} />
-        <Route path="devices/:deviceId" element={<DeviceDetailPage />} />
+        <Route path="devices" element={<DeviceLookupPage />} />
+        <Route path="devices/:deviceId" element={<DeviceLookupPage />} />
         <Route path="guides" element={<GuideSearchPage />} />
         <Route path="guides/:guideId" element={<GuideDetailPage />} />
         <Route path="*" element={<NotFoundPage />} />

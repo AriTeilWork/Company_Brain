@@ -98,6 +98,8 @@ describe('customer details', () => {
     route({
       '/api/v1/customers/CUST%207': () => json({ ...westQuay, customer_id: 'CUST 7' }),
       '/api/v1/customers/CUST%207/devices': () => devices([laptop('LT/9 #1')]),
+      '/api/v1/devices/LT%2F9%20%231': () =>
+        json({ ...laptop('LT/9 #1'), customer: { customer_id: 'CUST 7', organisation_name: 'West Quay Accounting' } }),
     })
     renderAt('/customers/CUST%207')
 
@@ -106,7 +108,7 @@ describe('customer details', () => {
     expect(requestedUrls()[0].href).toContain('/api/v1/customers/CUST%207')
 
     fireEvent.click(link)
-    expect(await screen.findByText('LT/9 #1')).toBeTruthy()
+    expect(await screen.findByText('SN-LT/9 #1')).toBeTruthy()
     expect(screen.getByRole('heading', { level: 2, name: 'Device details' })).toBeTruthy()
   })
 
