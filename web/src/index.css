@@ -487,6 +487,11 @@ button:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.detail-note {
+  color: #66727c;
+  font-size: 14px;
+}
+
 @media (max-width: 760px) {
   .search-form {
     flex-direction: column;

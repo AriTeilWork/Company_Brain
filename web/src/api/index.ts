@@ -15,4 +15,6 @@ export {
   searchCustomers,
 } from './customers.ts'
 export type { CustomerDevice, CustomerSummary } from './customers.ts'
+export { getDevice } from './devices.ts'
+export type { DeviceDetail } from './devices.ts'
 export { errorMessage } from './errorMessage.ts'
