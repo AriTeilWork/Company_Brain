@@ -88,10 +88,10 @@ export function GuideSearchPage() {
         )}
 
         {page && page.items.length > 0 && (
-          <ul className="guide-results">
+          <ul className="result-list">
             {page.items.map((guide) => (
               <li key={guide.guide_id}>
-                <Link className="guide-result" to={`/guides/${pathSegment(guide.guide_id)}`}>
+                <Link className="result-link" to={`/guides/${pathSegment(guide.guide_id)}`}>
                   <strong>{guide.title}</strong>
                   <span>{guide.guide_id} · Version {guide.version}</span>
                   <span>

@@ -404,12 +404,6 @@ button:focus-visible {
   list-style: none;
 }
 
-.guide-result {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
 .result-link {
   display: flex;
   flex-direction: column;
@@ -419,17 +413,14 @@ button:focus-visible {
   text-decoration: none;
 }
 
-.guide-result:hover,
 .result-link:hover {
   background: #fcf3ed;
 }
 
-.guide-result strong,
 .result-link strong {
   font-size: 17px;
 }
 
-.guide-result span,
 .guide-metadata,
 .result-link span {
   color: #66727c;
