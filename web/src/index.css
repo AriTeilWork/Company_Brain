@@ -306,6 +306,8 @@ code {
   margin-bottom: 24px;
 }
 
+/* Shared search, result and state styles (#104) */
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -317,8 +319,8 @@ code {
 
 .search-input {
   min-width: 0;
-  min-height: 48px;
   flex: 1;
+  min-height: 48px;
   border: 1px solid #d9d3ce;
   border-radius: 8px;
   padding: 0 16px;
@@ -390,7 +392,11 @@ button:focus-visible {
   margin: 0 0 12px;
 }
 
-.guide-results {
+.state-error p {
+  color: #a3261a;
+}
+
+.result-list {
   display: grid;
   gap: 4px;
   margin: 16px 0 0;
@@ -402,21 +408,30 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.result-link {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   border-radius: 6px;
   padding: 12px 14px;
   text-decoration: none;
 }
 
-.guide-result:hover {
+.guide-result:hover,
+.result-link:hover {
   background: #fcf3ed;
 }
 
-.guide-result strong {
+.guide-result strong,
+.result-link strong {
   font-size: 17px;
 }
 
 .guide-result span,
-.guide-metadata {
+.guide-metadata,
+.result-link span {
   color: #66727c;
   font-size: 14px;
 }
