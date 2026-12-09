@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useParams } from 'react-router-dom'
 import flameIcon from './assets/fire.svg'
+import { CustomerDetailPage } from './features/customers/CustomerDetailPage.tsx'
 import { CustomerSearchPage } from './features/customers/CustomerSearchPage.tsx'
 
 type PlaceholderPageProps = {
@@ -84,17 +85,6 @@ function PlaceholderPage({ title, section, message }: PlaceholderPageProps) {
         <p>{message}</p>
       </section>
     </div>
-  )
-}
-
-function CustomerDetailPage() {
-  const { customerId } = useParams()
-  return (
-    <PlaceholderPage
-      title="Customers"
-      section="Customer details"
-      message={<>Details for <code>{customerId}</code> will be available in a later feature.</>}
-    />
   )
 }
 

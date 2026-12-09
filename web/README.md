@@ -44,6 +44,11 @@ search and page are kept in the address (`/customers?q=West+Quay&offset=20`),
 so refresh and the back button keep them, and a result opens
 `/customers/:customerId`.
 
+`/customers/:customerId` loads the customer from `GET /api/v1/customers/{id}`
+and its registered laptops from `GET /api/v1/customers/{id}/devices`
+separately, so a failure loading laptops still shows the customer details.
+Each laptop links to `/devices/:deviceId`.
+
 The navigation uses a left sidebar on wider screens and a compact top
 navigation on narrow screens. Current page content is intentionally a
 placeholder until the related feature issues are implemented; it contains no

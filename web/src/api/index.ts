@@ -5,6 +5,12 @@ export { ApiError, errorKindForStatus, isAbortError, isApiError } from './errors
 export type { ApiErrorKind } from './errors.ts'
 export type { ListResponse } from './types.ts'
 export { useLatestRequest } from './useLatestRequest.ts'
-export { CUSTOMER_PAGE_SIZE, searchCustomers } from './customers.ts'
-export type { CustomerSummary } from './customers.ts'
+export {
+  CUSTOMER_DEVICE_LIMIT,
+  CUSTOMER_PAGE_SIZE,
+  getCustomer,
+  listCustomerDevices,
+  searchCustomers,
+} from './customers.ts'
+export type { CustomerDevice, CustomerSummary } from './customers.ts'
 export { errorMessage } from './errorMessage.ts'

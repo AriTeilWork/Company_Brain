@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { errorMessage, isAbortError, searchCustomers, useLatestRequest } from '../../api/index.ts'
 import type { CustomerSummary, ListResponse } from '../../api/index.ts'
 
@@ -21,6 +21,7 @@ function readOffset(value: string | null): number {
  */
 export function CustomerSearchPage() {
   const [params, setParams] = useSearchParams()
+  const location = useLocation()
   const submittedQuery = params.get('q')
   const offset = readOffset(params.get('offset'))
   const [attempt, setAttempt] = useState(0)
@@ -117,7 +118,11 @@ export function CustomerSearchPage() {
             <ul className="result-list">
               {page.items.map((customer) => (
                 <li key={customer.customer_id}>
-                  <Link className="result-link" to={`/customers/${encodeURIComponent(customer.customer_id)}`}>
+                  <Link
+                    className="result-link"
+                    to={`/customers/${encodeURIComponent(customer.customer_id)}`}
+                    state={{ search: location.search }}
+                  >
                     <strong>{customer.organisation_name}</strong>
                     <span>{customer.customer_id}</span>
                   </Link>
