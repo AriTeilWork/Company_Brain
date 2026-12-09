@@ -1,53 +1,9 @@
-import { useEffect, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
-import {
-  errorMessage,
-  agreementPdfHref,
-  listCustomerAgreements,
-  getCustomer,
-  isAbortError,
-  isApiError,
-  listCustomerDevices,
-  useLatestRequest,
-} from '../../api/index.ts'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { agreementPdfHref, getCustomer, listCustomerAgreements, listCustomerDevices } from '../../api/index.ts'
 import type { CustomerAgreement, CustomerDevice, CustomerSummary, ListResponse } from '../../api/index.ts'
-
-type Outcome<T> = { status: 'loaded'; value: T } | { status: 'not-found' } | { status: 'error'; message: string }
-
-/**
- * Loads one resource for the current customer. The outcome is stored with the
- * request it belongs to and only shown while that request is still the one the
- * screen wants, so opening another customer immediately clears the old data
- * and a late response for the previous customer is never shown.
- */
-function useCustomerResource<T>(
-  customerId: string,
-  load: (customerId: string, signal: AbortSignal) => Promise<T>,
-  subject: string,
-) {
-  const [attempt, setAttempt] = useState(0)
-  const [outcome, setOutcome] = useState<{ key: string; value: Outcome<T> } | null>(null)
-  const nextSignal = useLatestRequest()
-  const requestKey = JSON.stringify([customerId, attempt])
-
-  useEffect(() => {
-    const signal = nextSignal()
-    load(customerId, signal)
-      .then((value) => {
-        if (!signal.aborted) setOutcome({ key: requestKey, value: { status: 'loaded', value } })
-      })
-      .catch((error: unknown) => {
-        if (isAbortError(error) || signal.aborted) return
-        const value: Outcome<T> = isApiError(error, 'not-found')
-          ? { status: 'not-found' }
-          : { status: 'error', message: errorMessage(error, subject) }
-        setOutcome({ key: requestKey, value })
-      })
-  }, [customerId, requestKey, load, subject, nextSignal])
-
-  const current = outcome !== null && outcome.key === requestKey ? outcome.value : null
-  return { current, retry: () => setAttempt((value) => value + 1) }
-}
+import { ErrorState } from '../shared/ErrorState.tsx'
+import { useResource } from '../shared/useResource.ts'
+import { TicketHistory } from '../tickets/TicketHistory.tsx'
 
 /**
  * Customer details and registered laptops (#105). The two are loaded
@@ -55,15 +11,23 @@ function useCustomerResource<T>(
  */
 export function CustomerDetailPage() {
   const { customerId = '' } = useParams()
-  const customer = useCustomerResource<CustomerSummary>(customerId, getCustomer, 'customer')
-  const devices = useCustomerResource<ListResponse<CustomerDevice>>(customerId, listCustomerDevices, 'laptop')
-  const agreements = useCustomerResource<ListResponse<CustomerAgreement>>(
+  const customer = useResource<CustomerSummary>(customerId, getCustomer, 'customer')
+  const devices = useResource<ListResponse<CustomerDevice>>(customerId, listCustomerDevices, 'laptop')
+  const agreements = useResource<ListResponse<CustomerAgreement>>(
     customerId,
     listCustomerAgreements,
     'agreement',
   )
   const notFound = customer.current?.status === 'not-found'
-  const backTo = `/customers${searchFromState(useLocation().state)}`
+  const location = useLocation()
+  const backTo = `/customers${searchFromState(location.state)}`
+  const [params, setParams] = useSearchParams()
+  const selectedTicketId = params.get('ticket')
+
+  function selectTicket(ticketId: string | null) {
+    // Keep the state, so "Back to customer search" still returns to the same search.
+    setParams(ticketId === null ? {} : { ticket: ticketId }, { state: location.state })
+  }
 
   return (
     <div className="page">
@@ -141,6 +105,14 @@ export function CustomerDetailPage() {
           )}
           {agreements.current?.status === 'loaded' && <AgreementList page={agreements.current.value} />}
         </section>
+      )}
+
+      {!notFound && (
+        <TicketHistory
+          scope={{ kind: 'customer', id: customerId }}
+          selectedTicketId={selectedTicketId}
+          onSelect={selectTicket}
+        />
       )}
     </div>
   )
@@ -244,16 +216,5 @@ function AgreementList({ page }: { page: ListResponse<CustomerAgreement> }) {
         </p>
       )}
     </>
-  )
-}
-
-function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div className="state-message state-error" role="alert">
-      <p>{message}</p>
-      <button className="secondary-button" type="button" onClick={onRetry}>
-        Retry
-      </button>
-    </div>
   )
 }
