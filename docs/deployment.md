@@ -81,6 +81,29 @@ production. The web client never connects to PostgreSQL.
    configuration and reload Nginx as shown above (`nginx -t && systemctl reload nginx`).
    A new web build alone needs no reload.
 
+#### Deploy from GitHub Actions
+
+Restrict the repository's `production` environment to deployments from
+`main` and set these Actions secrets:
+
+| Secret | Value |
+| --- | --- |
+| `WEB_DEPLOY_HOST` | LXC 1 SSH hostname reachable from the GitHub-hosted runner |
+| `WEB_DEPLOY_PORT` | LXC 1 SSH port |
+| `WEB_DEPLOY_USER` | SSH account with write access to `/var/www` and `/var/www/company-brain-releases` |
+| `WEB_DEPLOY_SSH_KEY` | Private key for that account, usable without an interactive passphrase prompt |
+| `WEB_DEPLOY_KNOWN_HOSTS` | Verified OpenSSH host key for that endpoint, using `[host]:port` for a non-default port |
+
+Changes to `web/` or the web workflow deploy automatically when they land on
+`main` and **Web checks** passes. To run it manually, open **Actions → Web
+checks → Run workflow** and select `main`.
+
+The deploy job publishes the checked build over SSH and atomically switches
+the active symlink. It checks the homepage, an SPA route, and the proxied API
+health endpoint through Nginx on the gateway. If a check fails, the job
+restores the previous link, or removes the new link on a first deployment.
+The job log records the deployed commit and previous target.
+
 For local development the Vite dev server serves the client and proxies `/api/`
 to FastAPI (see [web/README.md](../web/README.md#api-configuration)).
 `npm run build` followed by `npm run preview` serves the production build locally.
@@ -184,6 +207,35 @@ systemctl enable --now company-brain-backend
 The backend runs as the unprivileged `companybrain` user and listens only on the internal IP.
 
 ### Deploy a new version
+
+#### Deploy from GitHub Actions
+
+Restrict the repository's `production` environment to deployments from
+`main` and set these Actions secrets:
+
+| Secret | Value |
+| --- | --- |
+| `BACKEND_DEPLOY_HOST` | LXC 2 SSH hostname reachable from the GitHub-hosted runner |
+| `BACKEND_DEPLOY_PORT` | LXC 2 SSH port |
+| `BACKEND_DEPLOY_SSH_KEY` | Private key for the LXC 2 root account, usable without an interactive passphrase prompt |
+| `BACKEND_DEPLOY_KNOWN_HOSTS` | Verified OpenSSH host key for that endpoint, using `[host]:port` for a non-default port |
+
+Changes to `backend/`, `deploy/backend/`, or the backend workflow deploy
+automatically when they land on `main` and **Backend tests** passes. To run
+it manually, open **Actions → Backend tests → Run workflow** and select
+`main`.
+
+After the PostgreSQL/Redis tests and Docker checks pass, the deploy job
+fast-forwards the LXC 2 checkout to the tested commit, installs its
+dependencies, runs `alembic upgrade head` with the service's environment file,
+and restarts `company-brain-backend`. It checks `/api/v1/health` through the
+gateway.
+
+If dependency installation or migration fails, resolve the error and rerun
+the same release. If the restart or health check fails after migration, check
+the service logs and verify schema compatibility before rolling back the code.
+
+#### Deploy manually
 
 Run on LXC 2 after changes are merged to `main`:
 
