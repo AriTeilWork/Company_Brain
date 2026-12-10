@@ -110,6 +110,69 @@ describe('support guide search', () => {
     expect(requests().map((url) => url.pathname)).toEqual(['/api/v1/guides', '/api/v1/guides/GUIDE-101'])
   })
 
+  test('renders Markdown and navigates internal guide links safely', async () => {
+    const markdown = [
+      '## Pickup and return',
+      '',
+      'Read the [next guide](/api/v1/guides/GUIDE-102#handover).',
+      '',
+      '- Confirm the agreement',
+      '- Record the return date',
+      '',
+      '[External site](https://example.org/help)',
+      '[Unsafe script](javascript:alert%281%29)',
+      '[Unsafe data](data:text/html,hello)',
+      '',
+      '<img src="x" onerror="alert(1)">',
+      '<script>alert(1)</script>',
+    ].join('\n')
+    fetchMock.mockImplementation((input) => {
+      const path = new URL(String(input)).pathname
+      if (path === '/api/v1/guides/GUIDE-101') {
+        return Promise.resolve(json({ ...loanGuide, markdown_body: markdown }))
+      }
+      if (path === '/api/v1/guides/GUIDE-102') {
+        return Promise.resolve(json({ ...guide(102), title: 'Handover guide', markdown_body: '# Handover guide' }))
+      }
+      throw new Error(`Unexpected request ${path}`)
+    })
+    const { container } = renderAt('/guides/GUIDE-101')
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Pickup and return' })).toBeTruthy()
+    expect(screen.getByRole('list').textContent).toContain('Record the return date')
+
+    const internalLink = screen.getByRole('link', { name: 'next guide' })
+    expect(internalLink.getAttribute('href')).toBe('/guides/GUIDE-102#handover')
+    const externalLink = screen.getByRole('link', { name: 'External site' })
+    expect(externalLink.getAttribute('target')).toBe('_blank')
+    expect(externalLink.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(screen.queryByRole('link', { name: 'Unsafe script' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Unsafe data' })).toBeNull()
+    expect(container.querySelector('.guide-markdown img, .guide-markdown script')).toBeNull()
+
+    fireEvent.click(internalLink)
+    expect(await screen.findByRole('heading', { level: 2, name: 'Handover guide' })).toBeTruthy()
+    expect(requests().map((url) => url.pathname)).toContain('/api/v1/guides/GUIDE-102')
+  })
+
+  test('an unknown guide shows a clear not-found state', async () => {
+    fetchMock.mockResolvedValue(json({ detail: 'Guide not found' }, 404))
+    renderAt('/guides/GUIDE-999')
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'This guide is no longer available as a current published guide.',
+    )
+  })
+
+  test('a guide API failure shows an error state', async () => {
+    fetchMock.mockResolvedValue(json({ detail: 'unavailable' }, 503))
+    renderAt('/guides/GUIDE-101')
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'The guide service encountered an error. Try again later.',
+    )
+  })
+
   test('pagination follows API limit and keeps the submitted search', async () => {
     fetchMock.mockImplementation((input) => {
       const offset = Number(new URL(String(input)).searchParams.get('offset'))

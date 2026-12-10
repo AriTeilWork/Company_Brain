@@ -450,6 +450,55 @@ button:focus-visible {
   margin: 0 0 0 14px;
 }
 
+.guide-markdown {
+  margin-left: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.guide-markdown > :first-child {
+  margin-top: 0;
+}
+
+.guide-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.guide-markdown h1,
+.guide-markdown h2,
+.guide-markdown h3,
+.guide-markdown h4,
+.guide-markdown h5,
+.guide-markdown h6 {
+  margin-top: 24px;
+  margin-bottom: 10px;
+}
+
+.guide-markdown p,
+.guide-markdown ul,
+.guide-markdown ol,
+.guide-markdown blockquote {
+  margin-top: 12px;
+  margin-bottom: 12px;
+}
+
+.guide-markdown ul,
+.guide-markdown ol {
+  padding-left: 26px;
+}
+
+.guide-markdown a {
+  color: #96300a;
+  text-underline-offset: 3px;
+}
+
+.guide-markdown pre {
+  overflow-x: auto;
+  border-radius: 6px;
+  padding: 14px;
+  background: #f4f1ee;
+}
+
 .back-link {
   width: fit-content;
   display: inline-block;

@@ -42,8 +42,10 @@ keeps forwarding `/api/` requests to FastAPI.
 The `/guides` route searches current published guides through
 `GET /api/v1/guides?q=...&limit=...&offset=...`. Search terms and pagination
 are kept in the URL. Selecting a result loads its current published revision
-from `GET /api/v1/guides/{guide_id}`; rendering the Markdown body is handled by
-a later feature.
+from `GET /api/v1/guides/{guide_id}` and renders its Markdown headings,
+paragraphs, lists, and links. Internal guide links open the matching guide in
+the web client; external web links open safely in a new tab. Raw HTML and
+unsafe link protocols are not rendered as executable content.
 `/customers` searches customers by ID or organisation name. The submitted
 search and page are kept in the address (`/customers?q=West+Quay&offset=20`),
 so refresh and the back button keep them, and a result opens
