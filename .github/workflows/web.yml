@@ -9,6 +9,7 @@ on:
     paths:
       - "web/**"
       - ".github/workflows/web.yml"
+  workflow_dispatch:
 
 jobs:
   web:
@@ -35,3 +36,118 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Package web build
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        run: tar -czf "$RUNNER_TEMP/company-brain-web.tar.gz" -C dist .
+      - name: Upload web build
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: company-brain-web
+          path: ${{ runner.temp }}/company-brain-web.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
+  deploy:
+    name: Deploy web client
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: web
+    runs-on: ubuntu-latest
+    permissions: {}
+    environment: production
+    concurrency:
+      group: company-brain-web-production
+      cancel-in-progress: false
+    steps:
+      - name: Download checked web build
+        uses: actions/download-artifact@v4
+        with:
+          name: company-brain-web
+          path: ${{ runner.temp }}
+      - name: Publish to the Nginx gateway
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ secrets.WEB_DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.WEB_DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.WEB_DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.WEB_DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.WEB_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          : "${DEPLOY_HOST:?Set WEB_DEPLOY_HOST in the production environment}"
+          : "${DEPLOY_PORT:?Set WEB_DEPLOY_PORT in the production environment}"
+          : "${DEPLOY_USER:?Set WEB_DEPLOY_USER in the production environment}"
+          : "${DEPLOY_SSH_KEY:?Set WEB_DEPLOY_SSH_KEY in the production environment}"
+          : "${DEPLOY_KNOWN_HOSTS:?Set WEB_DEPLOY_KNOWN_HOSTS in the production environment}"
+
+          umask 077
+          ssh_dir=$(mktemp -d)
+          ssh_options=(
+            -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes
+            -o ConnectTimeout=15 -o "UserKnownHostsFile=$ssh_dir/known_hosts"
+            -o "Port=$DEPLOY_PORT" -o "User=$DEPLOY_USER" -i "$ssh_dir/key"
+          )
+          incoming=
+          cleanup() {
+            if [[ -n "$incoming" ]]; then
+              ssh "${ssh_options[@]}" -- "$DEPLOY_HOST" \
+                "rm -f -- '$incoming/web.tar.gz' && rmdir -- '$incoming'" || true
+            fi
+            rm -f -- "$ssh_dir/key" "$ssh_dir/known_hosts"
+            rmdir -- "$ssh_dir"
+          }
+          trap cleanup EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+
+          upload_dir=$(ssh "${ssh_options[@]}" -- "$DEPLOY_HOST" 'mktemp -d /tmp/company-brain-web.XXXXXXXX')
+          if [[ ! "$upload_dir" =~ ^/tmp/company-brain-web\.[A-Za-z0-9]{8}$ ]]; then
+            echo 'Unexpected upload directory from the gateway' >&2
+            exit 1
+          fi
+          incoming=$upload_dir
+          scp "${ssh_options[@]}" -- "$RUNNER_TEMP/company-brain-web.tar.gz" "$DEPLOY_HOST:$incoming/web.tar.gz"
+          ssh "${ssh_options[@]}" -- "$DEPLOY_HOST" "bash -s -- '$incoming/web.tar.gz' '$GITHUB_SHA'" <<'REMOTE'
+          set -euo pipefail
+
+          archive=$1
+          revision=$2
+          root=/var/www
+          current=$root/company-brain
+          releases=$root/company-brain-releases
+          if [[ -e "$current" && ! -L "$current" ]]; then
+            echo "$current must be a symlink" >&2
+            exit 1
+          fi
+
+          previous=$(readlink "$current" || true)
+          mkdir -p -- "$releases"
+          release=$(mktemp -d "$releases/$revision-XXXXXXXX")
+          tar -xzf "$archive" -C "$release"
+          test -s "$release/index.html"
+          chmod -R a+rX "$release"
+
+          switch_dir=$(mktemp -d "$root/.company-brain-switch.XXXXXXXX")
+          trap 'rm -f -- "$switch_dir/release"; rmdir -- "$switch_dir"' EXIT
+          activate() {
+            ln -s -- "$1" "$switch_dir/release"
+            mv -Tf -- "$switch_dir/release" "$current"
+          }
+
+          activate "$release"
+          curl_options=(--fail --silent --show-error --max-time 10)
+          if curl "${curl_options[@]}" http://127.0.0.1/ | cmp -s - "$release/index.html" &&
+             curl "${curl_options[@]}" http://127.0.0.1/devices/LT-1042 | cmp -s - "$release/index.html" &&
+             curl "${curl_options[@]}" http://127.0.0.1/api/v1/health |
+               grep -E '"status"[[:space:]]*:[[:space:]]*"healthy"' > /dev/null; then
+            printf 'Deployed %s to %s\n' "$revision" "$release"
+            printf 'Previous release: %s\n' "${previous:-none}"
+          else
+            echo 'Gateway smoke checks failed. Restoring the previous web release.' >&2
+            if [[ -n "$previous" ]]; then
+              activate "$previous"
+            else
+              rm -- "$current"
+            fi
+            exit 1
+          fi
+          REMOTE

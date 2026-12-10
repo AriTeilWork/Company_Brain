@@ -81,6 +81,26 @@ production. The web client never connects to PostgreSQL.
    configuration and reload Nginx as shown above (`nginx -t && systemctl reload nginx`).
    A new web build alone needs no reload.
 
+#### Deploy from GitHub Actions
+
+Restrict the repository's `production` environment to deployments from
+`main` and set these Actions secrets:
+
+| Secret | Value |
+| --- | --- |
+| `WEB_DEPLOY_HOST` | Gateway SSH hostname reachable from the GitHub-hosted runner |
+| `WEB_DEPLOY_PORT` | Gateway SSH port |
+| `WEB_DEPLOY_USER` | SSH account with write access to `/var/www` and `/var/www/company-brain-releases` |
+| `WEB_DEPLOY_SSH_KEY` | Private key for that account, usable without an interactive passphrase prompt |
+| `WEB_DEPLOY_KNOWN_HOSTS` | Verified OpenSSH host key entry for that endpoint, using `[host]:port` for a non-default port |
+
+Open **Actions → Web checks → Run workflow** and select `main`. After lint,
+type-checking, tests, and build pass, the deploy job publishes that build over
+SSH and atomically switches the active symlink. It checks the homepage, an SPA
+route, and the proxied API health endpoint through Nginx on the gateway. If a
+check fails, the job restores the previous link, or removes the new link on a
+first deployment. The job log records the deployed commit and previous target.
+
 For local development the Vite dev server serves the client and proxies `/api/`
 to FastAPI (see [web/README.md](../web/README.md#api-configuration)).
 `npm run build` followed by `npm run preview` serves the production build locally.
