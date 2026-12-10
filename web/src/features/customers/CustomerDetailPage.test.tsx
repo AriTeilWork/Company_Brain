@@ -57,13 +57,16 @@ const notFound = () => json({ detail: 'Customer not found' }, 404)
 
 let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>
 
-/** Answers each request by its path, so the two parallel requests can arrive in any order. */
+/**
+ * Answers each request by its path, so the parallel requests can arrive in any order.
+ * Agreements and tickets default to an empty list.
+ */
 function route(handlers: Record<string, () => Response | Promise<Response>>) {
   fetchMock.mockImplementation(async (input) => {
     const path = new URL(String(input)).pathname
     const handler =
       handlers[path] ??
-      (/^\/api\/v1\/customers\/[^/]+\/agreements$/.test(path) ? () => agreements([]) : undefined)
+      (/^\/api\/v1\/customers\/[^/]+\/(agreements|tickets)$/.test(path) ? () => agreements([]) : undefined)
     if (!handler) throw new Error(`Unexpected request ${path}`)
     return handler()
   })

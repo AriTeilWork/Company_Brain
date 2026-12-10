@@ -57,6 +57,11 @@ details and other successful data. Agreement rows show their inclusive validity
 dates and open the original PDF in a new browser tab. Each laptop links to
 `/devices/:deviceId`.
 
+The customer page also shows the customer's ticket history, newest first
+(`GET /api/v1/customers/{id}/tickets`). Selecting a ticket loads it from
+`GET /api/v1/tickets/{id}` and keeps it in the URL as `?ticket=<id>`, so the
+selection survives a refresh and is cleared when another customer is opened.
+
 `/devices` looks up one laptop by its exact ID through
 `GET /api/v1/devices/{id}` (there is no device search) and opens
 `/devices/:deviceId`, which can also be opened directly. The device's customer

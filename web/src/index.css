@@ -530,6 +530,50 @@ button:focus-visible {
   text-decoration: none;
 }
 
+/* Ticket history (#108) */
+
+.ticket-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ticket-row[aria-current='true'] {
+  background: #fcf3ed;
+  box-shadow: inset 3px 0 0 #f15a0b;
+}
+
+.ticket-detail {
+  margin-top: 20px;
+  border-top: 1px solid #eee9e5;
+  padding-top: 18px;
+}
+
+.ticket-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-left: 14px;
+}
+
+.ticket-detail-header h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.detail-wide {
+  grid-column: 1 / -1;
+}
+
+.detail-text {
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
 @media (max-width: 760px) {
   .search-form {
     flex-direction: column;
@@ -545,6 +589,11 @@ button:focus-visible {
   }
 
   .agreement-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .ticket-detail-header {
     align-items: flex-start;
     flex-direction: column;
   }
