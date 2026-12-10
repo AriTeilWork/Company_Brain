@@ -4,11 +4,14 @@ on:
   push:
     paths:
       - "backend/**"
+      - "deploy/backend/**"
       - ".github/workflows/backend.yml"
   pull_request:
     paths:
       - "backend/**"
+      - "deploy/backend/**"
       - ".github/workflows/backend.yml"
+  workflow_dispatch:
 
 jobs:
   pytest:
@@ -67,3 +70,43 @@ jobs:
         run: docker build -t company-brain-backend-test backend
       - name: Run tests in backend image
         run: docker run --rm company-brain-backend-test sh -c "python -m pip install --no-cache-dir -r requirements-dev.txt && python -m pytest"
+
+  deploy:
+    name: Deploy backend
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [pytest, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    environment: production
+    concurrency:
+      group: company-brain-backend-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Deploy to the FastAPI application container
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ secrets.BACKEND_DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.BACKEND_DEPLOY_PORT }}
+          DEPLOY_SSH_KEY: ${{ secrets.BACKEND_DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.BACKEND_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          : "${DEPLOY_HOST:?Set BACKEND_DEPLOY_HOST in the production environment}"
+          : "${DEPLOY_PORT:?Set BACKEND_DEPLOY_PORT in the production environment}"
+          : "${DEPLOY_SSH_KEY:?Set BACKEND_DEPLOY_SSH_KEY in the production environment}"
+          : "${DEPLOY_KNOWN_HOSTS:?Set BACKEND_DEPLOY_KNOWN_HOSTS in the production environment}"
+
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -f -- "$ssh_dir/key" "$ssh_dir/known_hosts"; rmdir -- "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+            -o ConnectTimeout=15 -o "UserKnownHostsFile=$ssh_dir/known_hosts" \
+            -p "$DEPLOY_PORT" -i "$ssh_dir/key" -- "root@$DEPLOY_HOST" \
+            "bash -s -- '$GITHUB_SHA'" < deploy/backend/deploy.sh
