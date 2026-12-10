@@ -35,7 +35,7 @@ different job return the same `404`.
 | `status` | Response |
 | --- | --- |
 | `queued`, `running` | Keep polling. `attempt` counts leases issued, starting at zero. A retry can move the job back to `queued`. |
-| `answered` | `answer` and `sources`. Each source includes `passage_id`, `kind`, `source_id`, and a relative `source_url`. Guide citations give the exact `version` and any `heading` and `heading_anchor`. Agreement citations give the one-based `page_number`. |
+| `answered` | `answer` and `sources`. Each source includes `passage_id`, `kind`, `source_id`, and a relative `source_url`. Guide citations give the exact `version` and any `heading` and `heading_anchor`. Agreement citations give the one-based `page_number`. Inventory and handover citations give the record's `source_timestamp` in ISO 8601 format with its Helsinki UTC offset. |
 | `insufficient_evidence` | `issues` contains retrieval issue codes and references when retrieval could not support the question. A worker's insufficient-evidence outcome has an empty list. |
 | `failed` | `error_code` describes a worker failure, `lease_expired`, or `job_timeout`. |
 

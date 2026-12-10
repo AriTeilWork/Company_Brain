@@ -476,3 +476,39 @@ Import and backfill warn when PDF text is missing, unreadable, or capped at
 `available` for complete text, `partial` for incomplete text, or `unavailable`
 when no searchable text was extracted. The agreement API serves the original
 PDF.
+
+### Optional loan inventory and shift handovers
+
+After applying `alembic upgrade head` and importing the customers, devices
+and tickets, run the following command from `backend/`.
+
+```sh
+python -m commands.import_operational_evidence path/to/ember-island-company-brain
+```
+
+If the sample pack is already at `/tmp/pack` in the Compose backend container,
+run `docker compose exec backend python -m commands.import_operational_evidence /tmp/pack`.
+
+The command reads `optional/loan-inventory.csv` and the
+`optional/shift-handover-*.txt` files. Inventory uses the UTC offset on each
+row's `last_checked_at`. Handovers use the Europe/Helsinki time in the TXT
+header and are linked to an imported ticket by ID. The customer and device in
+the TXT must match that ticket. An unknown ticket or mismatched reference
+reports the filename and ticket ID and rolls back the whole import.
+
+Re-importing the sample reports four unchanged inventory observations and one
+unchanged handover. Observations are keyed by loan device and timestamp.
+Handovers are keyed by ticket and timestamp. A later timestamp adds a new
+record and repeated imports keep the original records.
+
+Ask evidence retrieval accepts questions such as “What do the inventory export
+and shift handover for HD-230 on 20 November 2026 say about pickup?” The 15:45
+inventory reports historical stock and the 17:55 handover records what the
+duty technician still needs to confirm. Ask gets up to four observations from
+the handover's Helsinki day, recorded by the time of the handover. Each
+passage links to the stored source by ID and timestamp. The guide and
+agreement demo can run without the optional import.
+
+The PostgreSQL tests in `tests/test_evidence_retrieval_postgresql.py` verify
+the timestamps, repeat imports, unknown tickets, and citation URLs in an
+isolated schema with `COMPANY_BRAIN_TEST_POSTGRES_MIGRATIONS=1`.

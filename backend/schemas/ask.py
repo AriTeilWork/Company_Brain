@@ -26,13 +26,14 @@ class AskAccepted(BaseModel):
 
 class Citation(BaseModel):
     passage_id: str
-    kind: Literal["guide", "agreement"]
+    kind: Literal["guide", "agreement", "inventory", "handover"]
     source_id: str
-    source_url: str = Field(description="Relative API URL including the exact revision and heading or PDF page.")
+    source_url: str = Field(description="Relative API URL for the cited revision, page or timestamped record.")
     version: str | None = None
     heading: str | None = None
     heading_anchor: str | None = None
     page_number: int | None = None
+    source_timestamp: str | None = None
 
 
 class RetrievalIssue(BaseModel):

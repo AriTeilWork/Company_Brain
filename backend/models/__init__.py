@@ -1,5 +1,6 @@
 from models.customer import Customer
 from models.device import Device
+from models.operational_evidence import LoanInventoryObservation, ShiftHandover
 from models.source_passage import AgreementPassage, GuidePassage
 from models.support_agreement import SupportAgreement
 from models.support_guide import SupportGuideRevision
@@ -10,6 +11,8 @@ __all__ = [
     "Customer",
     "Device",
     "GuidePassage",
+    "LoanInventoryObservation",
+    "ShiftHandover",
     "SupportAgreement",
     "SupportGuideRevision",
     "SupportTicket",
