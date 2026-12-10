@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage, isAbortError, isApiError, pathSegment, useLatestRequest } from '../../api/index.ts'
 import type { GuideDetail } from '../../api/index.ts'
+import { GuideMarkdown } from './GuideMarkdown.tsx'
 
 type DetailOutcome =
   | { guide: GuideDetail; status: 'loaded' }
   | { message: string; status: 'error' }
+  | { status: 'not-found' }
 
 export function GuideDetailPage() {
   const { guideId = '' } = useParams()
@@ -32,10 +34,11 @@ export function GuideDetailPage() {
       })
       .catch((error: unknown) => {
         if (!active || isAbortError(error) || signal.aborted) return
-        const message = isApiError(error, 'not-found')
-          ? 'This guide is no longer available as a current published guide.'
-          : errorMessage(error, 'guide')
-        setOutcome({ guideId, value: { status: 'error', message } })
+        if (isApiError(error, 'not-found')) {
+          setOutcome({ guideId, value: { status: 'not-found' } })
+          return
+        }
+        setOutcome({ guideId, value: { status: 'error', message: errorMessage(error, 'guide') } })
       })
 
     return () => {
@@ -59,6 +62,11 @@ export function GuideDetailPage() {
             Loading support guide…
           </p>
         )}
+        {current?.status === 'not-found' && (
+          <p className="state-message state-error" role="alert">
+            This guide is no longer available as a current published guide.
+          </p>
+        )}
         {current?.status === 'error' && (
           <p className="state-message state-error" role="alert">
             {current.message}
@@ -73,7 +81,7 @@ export function GuideDetailPage() {
             <p className="guide-metadata">
               {current.guide.guide_id} · Version {current.guide.version} · Effective from {current.guide.effective_from}
             </p>
-            <p className="state-message">Guide content will be available in a later feature.</p>
+            <GuideMarkdown content={current.guide.markdown_body} />
           </>
         )}
       </section>
