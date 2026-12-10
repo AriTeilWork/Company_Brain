@@ -65,7 +65,9 @@ selection survives a refresh and is cleared when another customer is opened.
 `/devices` looks up one laptop by its exact ID through
 `GET /api/v1/devices/{id}` (there is no device search) and opens
 `/devices/:deviceId`, which can also be opened directly. The device's customer
-links to its customer page.
+links to its customer page. Device details include ticket history from
+`GET /api/v1/devices/{id}/tickets`; selecting a ticket opens its shared detail
+view and keeps its ID in the URL.
 
 The navigation uses a left sidebar on wider screens and a compact top
 navigation on narrow screens. The web client contains no fabricated customer,
