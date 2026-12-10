@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { errorMessage, getDevice, isAbortError, isApiError, useLatestRequest } from '../../api/index.ts'
 import type { DeviceDetail } from '../../api/index.ts'
+import { TicketHistory } from '../tickets/TicketHistory.tsx'
 
 type Outcome = { status: 'loaded'; device: DeviceDetail } | { status: 'not-found' } | { status: 'error'; message: string }
 
@@ -17,6 +18,7 @@ type Outcome = { status: 'loaded'; device: DeviceDetail } | { status: 'not-found
 export function DeviceLookupPage() {
   const { deviceId } = useParams()
   const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
   const [attempt, setAttempt] = useState(0)
   const [outcome, setOutcome] = useState<{ key: string; value: Outcome } | null>(null)
   const nextSignal = useLatestRequest()
@@ -87,6 +89,14 @@ export function DeviceLookupPage() {
         )}
         {current?.status === 'loaded' && <DeviceFields device={current.device} />}
       </section>
+
+      {current?.status === 'loaded' && (
+        <TicketHistory
+          scope={{ kind: 'device', id: current.device.device_id }}
+          selectedTicketId={params.get('ticket')}
+          onSelect={(ticketId) => setParams(ticketId === null ? {} : { ticket: ticketId })}
+        />
+      )}
     </div>
   )
 }

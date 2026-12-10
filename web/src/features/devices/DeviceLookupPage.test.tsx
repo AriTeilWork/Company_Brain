@@ -21,6 +21,34 @@ const westQuay = {
   site: 'Central Office',
 }
 
+const tickets = {
+  'HD-230': {
+    ticket_id: 'HD-230',
+    customer_id: 'CUST-002',
+    device_id: 'LT-1042',
+    opened_at: '2026-11-20T17:30:00+02:00',
+    title: 'Laptop fails on Friday evening',
+    status: 'open',
+    description: 'Laptop stays off with an approved charger connected directly.',
+    resolution: null,
+  },
+  'HD-218': {
+    ticket_id: 'HD-218',
+    customer_id: 'CUST-002',
+    device_id: 'LT-1042',
+    opened_at: '2026-11-13T14:05:00+02:00',
+    title: 'Laptop will not start',
+    status: 'resolved',
+    description: 'No startup screen and no charging light when docked.',
+    resolution: 'Tested with an approved charger directly.',
+  },
+}
+
+function ticketSummary(ticket: (typeof tickets)[keyof typeof tickets]) {
+  const { description: _description, resolution: _resolution, ...summary } = ticket
+  return summary
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
@@ -31,7 +59,11 @@ let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>
 function route(handlers: Record<string, () => Response | Promise<Response>>) {
   fetchMock.mockImplementation(async (input) => {
     const path = new URL(String(input)).pathname
-    const handler = handlers[path]
+    const handler =
+      handlers[path] ??
+      (/^\/api\/v1\/devices\/[^/]+\/tickets$/.test(path)
+        ? () => ticketHistory([])
+        : undefined)
     if (!handler) throw new Error(`Unexpected request ${path}`)
     return handler()
   })
@@ -39,6 +71,10 @@ function route(handlers: Record<string, () => Response | Promise<Response>>) {
 
 function requestedPaths(): string[] {
   return fetchMock.mock.calls.map(([input]) => new URL(String(input)).pathname)
+}
+
+function ticketHistory(items: unknown[]) {
+  return json({ items, total: items.length, limit: 100, offset: 0 })
 }
 
 function renderAt(path: string) {
@@ -85,7 +121,7 @@ describe('device lookup', () => {
     expect(screen.getByText('Central Office')).toBeTruthy()
     const customerLink = screen.getByRole('link', { name: 'West Quay Accounting' })
     expect(customerLink.getAttribute('href')).toBe('/customers/CUST-002')
-    expect(requestedPaths()).toEqual(['/api/v1/devices/LT-1042'])
+    expect(requestedPaths()).toContain('/api/v1/devices/LT-1042')
   })
 
   test('opening the customer link shows the matching customer', async () => {
@@ -111,6 +147,80 @@ describe('device lookup', () => {
     expect((screen.getByLabelText('Device ID') as HTMLInputElement).value).toBe('LT-1042')
   })
 
+  test('LT-1042 lists its tickets newest first and opens shared ticket details', async () => {
+    route({
+      '/api/v1/devices/LT-1042': () => json(lt1042),
+      '/api/v1/devices/LT-1042/tickets': () => ticketHistory([ticketSummary(tickets['HD-230']), ticketSummary(tickets['HD-218'])]),
+      '/api/v1/tickets/HD-218': () => json(tickets['HD-218']),
+    })
+    renderAt('/devices/LT-1042')
+
+    const rows = await screen.findAllByRole('button', { name: /^HD-/ })
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('HD-230 · Laptop fails on Friday evening'),
+      expect.stringContaining('HD-218 · Laptop will not start'),
+    ])
+    expect(requestedPaths()).toContain('/api/v1/devices/LT-1042/tickets')
+
+    fireEvent.click(rows[1])
+
+    expect(await screen.findByText('No startup screen and no charging light when docked.')).toBeTruthy()
+    expect(screen.getByText('Tested with an approved charger directly.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'CUST-002' }).getAttribute('href')).toBe('/customers/CUST-002')
+    expect(screen.getByRole('link', { name: 'LT-1042' }).getAttribute('href')).toBe('/devices/LT-1042')
+  })
+
+  test('device ticket history handles errors, retry, and empty results independently', async () => {
+    let historyCalls = 0
+    route({
+      '/api/v1/devices/LT-1042': () => json(lt1042),
+      '/api/v1/devices/LT-1042/tickets': () =>
+        ++historyCalls === 1 ? json({ detail: 'boom' }, 500) : ticketHistory([]),
+    })
+    renderAt('/devices/LT-1042')
+
+    expect(await screen.findByText('The ticket service encountered an error. Try again later.')).toBeTruthy()
+    expect(screen.getByText('PF4K2X91')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByText('No tickets are recorded for this laptop.')).toBeTruthy()
+    expect(screen.getByText('PF4K2X91')).toBeTruthy()
+    expect(requestedPaths().filter((path) => path === '/api/v1/devices/LT-1042')).toHaveLength(1)
+  })
+
+  test('switching devices clears the old ticket list and selected ticket', async () => {
+    let releaseNewHistory: () => void = () => {}
+    const newHistoryReady = new Promise<void>((resolve) => {
+      releaseNewHistory = resolve
+    })
+    route({
+      '/api/v1/devices/LT-1042': () => json(lt1042),
+      '/api/v1/devices/LT-1042/tickets': () => ticketHistory([ticketSummary(tickets['HD-230'])]),
+      '/api/v1/tickets/HD-230': () => json(tickets['HD-230']),
+      '/api/v1/devices/LT-2001': () => json({ ...lt1042, device_id: 'LT-2001' }),
+      '/api/v1/devices/LT-2001/tickets': () =>
+        newHistoryReady.then(() =>
+          ticketHistory([{ ...ticketSummary(tickets['HD-218']), ticket_id: 'HD-200' }]),
+        ),
+    })
+    renderAt('/devices/LT-1042')
+
+    fireEvent.click(await screen.findByRole('button', { name: /HD-230/ }))
+    expect(await screen.findByText('Unresolved')).toBeTruthy()
+
+    lookUp('LT-2001')
+
+    expect(screen.queryByRole('button', { name: /HD-230/ })).toBeNull()
+    expect(screen.queryByRole('article')).toBeNull()
+    expect(await screen.findByText('Loading tickets…')).toBeTruthy()
+
+    releaseNewHistory()
+    expect(await screen.findByRole('button', { name: /HD-200/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /HD-230/ })).toBeNull()
+    expect(screen.queryByRole('article')).toBeNull()
+  })
+
   test('device IDs are URL-encoded as one path segment', async () => {
     route({ '/api/v1/devices/LT%2F9%20%231': () => json({ ...lt1042, device_id: 'LT/9 #1' }) })
     renderAt('/devices')
@@ -118,7 +228,7 @@ describe('device lookup', () => {
     lookUp('LT/9 #1')
 
     expect(await screen.findByText('LT/9 #1')).toBeTruthy()
-    expect(requestedPaths()).toEqual(['/api/v1/devices/LT%2F9%20%231'])
+    expect(requestedPaths()).toContain('/api/v1/devices/LT%2F9%20%231')
   })
 
   test('an unknown device ID shows a clear not-found state', async () => {
