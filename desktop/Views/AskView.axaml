@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:CompanyBrain.Client.ViewModels" x:Class="CompanyBrain.Client.Views.AskView" x:DataType="vm:MainViewModel">
+             xmlns:api="using:CompanyBrain.Client.Api" xmlns:vm="using:CompanyBrain.Client.ViewModels"
+             x:Class="CompanyBrain.Client.Views.AskView" x:DataType="vm:MainViewModel">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="30,50,26,30">
             <TextBlock Classes="pageTitle" Text="Ask Company Brain" FontSize="48" Margin="4,0,0,28" />
@@ -8,22 +9,52 @@
                          FontSize="28" FontWeight="Medium" Padding="18,14" MinHeight="70" VerticalContentAlignment="Center"
                          Background="White" BorderBrush="#B9BEC3" BorderThickness="1.5" CornerRadius="8"
                          AutomationProperties.Name="Question for Company Brain" />
-                <Button Grid.Column="2" Content="Ask" FontSize="30" Command="{Binding PlaceholderCommand}" CommandParameter="Ask" />
+                <Button Grid.Column="2" Content="Ask" FontSize="30" Command="{Binding SubmitAskCommand}"
+                        AutomationProperties.Name="Submit Ask question" />
             </Grid>
-            <Border Classes="card" Margin="0,38,0,0" Padding="24,14,24,38">
-                <StackPanel Spacing="14">
-                    <TextBlock Text="Sample answer" FontSize="34" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,0,0,3" />
-                    <TextBlock Text="The Premium agreement includes a loan laptop. [1]" FontSize="28" LineHeight="38" TextWrapping="Wrap" />
-                    <TextBlock Text="Route the request to the duty technician. [2]" FontSize="28" LineHeight="38" TextWrapping="Wrap" />
-                    <TextBlock Text="Confirm availability and pickup before making a promise. [3]" FontSize="28" LineHeight="38" TextWrapping="Wrap" />
+
+            <Border Classes="card" Margin="0,24,0,0" Padding="24" IsVisible="{Binding IsAskPending}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{Binding AskProgress}" FontSize="22" TextWrapping="Wrap" />
+                    <ProgressBar IsIndeterminate="True" Height="4" />
                 </StackPanel>
             </Border>
-            <Border Classes="card" Margin="0,30,0,0" Padding="24,14,24,28">
-                <StackPanel Spacing="13">
-                    <TextBlock Text="Sources" FontSize="34" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,0,0,3" />
-                    <Button Classes="link" Command="{Binding NavigateCommand}" CommandParameter="Customers"><TextBlock Text="[1] Premium IT support agreement" TextDecorations="Underline" FontSize="28" TextWrapping="Wrap" /></Button>
-                    <Button Classes="link" Command="{Binding PlaceholderCommand}" CommandParameter="AfterHours"><TextBlock Text="[2] After-hours support" TextDecorations="Underline" FontSize="28" /></Button>
-                    <Button Classes="link" Command="{Binding NavigateCommand}" CommandParameter="Guides"><TextBlock Text="[3] Loan device policy" TextDecorations="Underline" FontSize="28" /></Button>
+
+            <Border Classes="card" Margin="0,24,0,0" Padding="24" IsVisible="{Binding HasAskError}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding AskError}" FontSize="22" TextWrapping="Wrap" />
+                    <Button Content="Retry" Command="{Binding RetryAskCommand}" HorizontalAlignment="Left"
+                            AutomationProperties.Name="Retry Ask question" />
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card" Margin="0,24,0,0" Padding="24" IsVisible="{Binding HasInsufficientAskEvidence}">
+                <TextBlock Text="There is not enough evidence to answer this question." FontSize="22" TextWrapping="Wrap" />
+            </Border>
+
+            <Border Classes="card" Margin="0,24,0,0" Padding="24" IsVisible="{Binding HasAskAnswer}">
+                <StackPanel Spacing="16">
+                    <TextBlock Classes="sectionTitle" Text="Answer" />
+                    <TextBlock Text="{Binding AskAnswer}" FontSize="22" TextWrapping="Wrap" />
+                    <TextBlock Classes="sectionTitle" Text="Sources" />
+                    <ItemsControl ItemsSource="{Binding AskSources}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="api:AskCitation">
+                                <Panel Margin="0,0,0,6">
+                                    <Button Classes="link" IsVisible="{Binding CanOpen}"
+                                            Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).OpenAskCitationCommand}"
+                                            CommandParameter="{Binding .}">
+                                        <TextBlock Text="{Binding Label}" TextDecorations="Underline" FontSize="20"
+                                                   TextWrapping="Wrap" />
+                                    </Button>
+                                    <TextBlock Text="{Binding Label}" IsVisible="{Binding !CanOpen}" FontSize="20"
+                                               TextWrapping="Wrap" />
+                                </Panel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding AskSourceError}" IsVisible="{Binding HasAskSourceError}"
+                               FontSize="20" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
         </StackPanel>

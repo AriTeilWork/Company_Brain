@@ -30,7 +30,18 @@ public sealed class ApiClient
     }
 
     public Task<T> GetAsync<T>(string path, CancellationToken cancellationToken = default) =>
-        SendAsync(path, "application/json", async (response, token) =>
+        SendJsonAsync<T>(HttpMethod.Get, path, cancellationToken);
+
+    public Task<AskSubmission> SubmitAskAsync(string question, CancellationToken cancellationToken) =>
+        SendJsonAsync<AskSubmission>(HttpMethod.Post, "ask", cancellationToken,
+            content: JsonContent.Create(new AskQuestion(question), options: JsonOptions));
+
+    public Task<AskResult> PollAskAsync(Guid jobId, string pollToken, CancellationToken cancellationToken) =>
+        SendJsonAsync<AskResult>(HttpMethod.Get, $"ask/{jobId:D}", cancellationToken, bearerToken: pollToken);
+
+    private Task<T> SendJsonAsync<T>(HttpMethod method, string path, CancellationToken cancellationToken,
+        HttpContent? content = null, string? bearerToken = null) =>
+        SendAsync(method, path, "application/json", async (response, token) =>
         {
             try
             {
@@ -46,15 +57,15 @@ public sealed class ApiClient
                 throw new ApiException(ApiErrorKind.InvalidResponse, "The API returned an invalid JSON response.",
                     response.StatusCode, innerException: exception);
             }
-        }, cancellationToken);
+        }, cancellationToken, content, bearerToken);
 
-    // Downloads a binary response, such as an agreement PDF, with the same
-    // path rules and error handling as GetAsync.
     public Task<byte[]> GetBytesAsync(string path, string accept, CancellationToken cancellationToken = default) =>
-        SendAsync(path, accept, (response, token) => response.Content.ReadAsByteArrayAsync(token), cancellationToken);
+        SendAsync(HttpMethod.Get, path, accept, (response, token) => response.Content.ReadAsByteArrayAsync(token),
+            cancellationToken);
 
-    private async Task<T> SendAsync<T>(string path, string accept,
-        Func<HttpResponseMessage, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
+    private async Task<T> SendAsync<T>(HttpMethod method, string path, string accept,
+        Func<HttpResponseMessage, CancellationToken, Task<T>> read, CancellationToken cancellationToken,
+        HttpContent? content = null, string? bearerToken = null)
     {
         if (!Uri.TryCreate(path, UriKind.Relative, out var relative)
             || path.StartsWith('/') || path.Contains('\\')
@@ -66,8 +77,10 @@ public sealed class ApiClient
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, relative);
+            using var request = new HttpRequestMessage(method, relative) { Content = content };
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
+            if (bearerToken is not null)
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
             using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)

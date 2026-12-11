@@ -1,8 +1,7 @@
 # Company Brain desktop
 
 Avalonia UI 12.2.0, .NET 11, C#, CommunityToolkit.Mvvm, and Markdig.
-The Guides, Customers and Devices screens read their data through the API.
-The Ask screen still uses placeholder data.
+The Guides, Customers, Devices and Ask screens read their data through the API.
 
 ## Build and run
 
@@ -77,6 +76,14 @@ another running client keeps its documents (a file still open in a viewer is
 removed on a later run). A download started for one customer never
 opens after switching to another. Download, save or viewer failures show an
 error with **Retry** and leave the customer screen usable.
+
+The Ask screen submits questions through the [Ask API](../docs/ask-api.md).
+It polls with the job-specific token until an answer, insufficient evidence or
+an error is returned. Leaving the screen or submitting a new question cancels
+the current polling. **Retry** resubmits the last question after an error.
+Guide citations open the cited revision and heading in the guide reader.
+Agreement citations show the cited page and open the original PDF in the
+default PDF viewer.
 
 ## Tests
 
