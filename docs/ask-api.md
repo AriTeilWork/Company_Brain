@@ -41,6 +41,8 @@ different job return the same `404`.
 
 ## Workers
 
+See the [local Ollama worker](../worker/README.md) for setup and testing.
+
 Use the [worker HTTPS listener](deployment.md#worker-https-listener) and
 its trusted CA. Claim with an empty request body. A claim returns `job_id`,
 `lease_token`, `lease_expires_at` (UTC), `attempt`, `question`, and
