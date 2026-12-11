@@ -74,9 +74,6 @@ public partial class MainViewModel : ViewModelBase
     public partial string? GuideHeadingFragment { get; set; }
 
     [ObservableProperty]
-    public partial string Question { get; set; } = "Does LT-1042 qualify for a loan laptop on Friday evening?";
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNotice))]
     public partial string? Notice { get; set; }
 
@@ -130,13 +127,6 @@ public partial class MainViewModel : ViewModelBase
         Section = section;
         Notice = null;
     }
-
-    [RelayCommand]
-    private void Placeholder(string? action) => Notice = action switch
-    {
-        "Ask" => "This preview shows a sample answer and sample sources.",
-        _ => "This action is not available in the client yet."
-    };
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task LoadGuidePageAsync(string? pageQuery, CancellationToken cancellationToken)

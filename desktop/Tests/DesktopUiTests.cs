@@ -251,42 +251,76 @@ public sealed class DesktopUiTests
     }, CancellationToken.None);
 
     [TestMethod]
-    [DataRow("[1] Premium IT support agreement", "Customers")]
-    [DataRow("[3] Loan device policy", "Guides")]
-    public Task AskSourceLinksOpenTheRelatedScreen(string text, string section) => WithWindow((window, model) =>
+    public Task AskDisplaysTheApiAnswerAndOpensItsCitedGuide() => WithWindow(request =>
     {
+        return request.RequestUri!.PathAndQuery switch
+        {
+            "/api/v1/ask" when request.Method == HttpMethod.Post => Json(AskJob, System.Net.HttpStatusCode.Accepted),
+            "/api/v1/ask/ae31be19-aac1-4f4d-8be3-71a7d716daa2" when request.Headers.Authorization?.Parameter == "poll-token" =>
+                Json("""
+                    {"job_id":"ae31be19-aac1-4f4d-8be3-71a7d716daa2","status":"answered","answer":"Check the pickup hours.",
+                    "sources":[{"kind":"guide","source_id":"GUIDE-101","version":"2.0","heading":"Pickup","heading_anchor":"pickup",
+                    "source_url":"/api/v1/guides/GUIDE-101?version=2.0#pickup"}]}
+                    """),
+            "/api/v1/guides/GUIDE-101?version=2.0" =>
+                Json("""{"guide_id":"GUIDE-101","title":"Loan devices","version":"2.0","markdown_body":"## Pickup"}"""),
+            _ => throw new AssertFailedException($"Unexpected request {request.RequestUri}"),
+        };
+    }, (window, model) =>
+    {
+        model.Question = "When can I pick up a loan device?";
         Click(window, Named<Button>(window, "Ask"));
+        Click(window, Named<Button>(window, "Submit Ask question"));
+        PumpUntil(() => model.HasAskAnswer);
+
+        Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>()
+            .Any(text => text.IsEffectivelyVisible && text.Text == "Check the pickup hours."));
         var sourceLink = window.GetVisualDescendants().OfType<AskView>().Single()
             .GetVisualDescendants().OfType<Button>()
-            .Single(button => button.Content is TextBlock label && label.Text == text);
+            .Single(button => button.Content is TextBlock label && label.Text == "GUIDE-101 · v2.0 · Pickup");
         Click(window, sourceLink);
+        PumpUntil(() => model.GuideHeadingFragment == "pickup");
 
-        Assert.AreEqual(section, model.Section);
+        Assert.AreEqual("Guides", model.Section);
+        Assert.AreEqual("2.0", model.CurrentGuide?.Version);
     });
 
     [TestMethod]
-    public Task AskLabelsTheSampleBeforeAndAfterSubmission() => WithWindow((window, model) =>
+    public Task AskShowsRetryAfterFailureAndInsufficientEvidenceAfterRetry()
     {
-        Click(window, Named<Button>(window, "Ask"));
-        var sampleAnswer = window.GetVisualDescendants().OfType<AskView>().Single()
-            .GetVisualDescendants().OfType<TextBlock>()
-            .Single(text => text.IsEffectivelyVisible && text.Text == "Sample answer");
-        Assert.IsFalse(model.HasNotice);
-        var button = window.GetVisualDescendants().OfType<Button>()
-            .First(candidate => candidate.IsEffectivelyVisible && candidate.Command == model.PlaceholderCommand
-                && Equals(candidate.CommandParameter, "Ask"));
-        Click(window, button);
+        var submissions = 0;
+        return WithWindow(request =>
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                return ++submissions == 1
+                    ? Json("""{"detail":"Ask is disabled"}""", System.Net.HttpStatusCode.ServiceUnavailable)
+                    : Json(AskJob, System.Net.HttpStatusCode.Accepted);
+            }
 
-        Assert.IsTrue(sampleAnswer.IsEffectivelyVisible);
-        Assert.AreEqual("Sample answer", sampleAnswer.Text);
-        Assert.IsTrue(model.HasNotice);
-        Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>()
-            .Any(text => text.IsEffectivelyVisible && text.Text?.Contains("sample answer") == true));
-        Click(window, ActionButton(window, "Dismiss"));
+            return Json("""{"job_id":"ae31be19-aac1-4f4d-8be3-71a7d716daa2","status":"insufficient_evidence"}""");
+        }, (window, model) =>
+        {
+            model.Question = "What is the current stock?";
+            Click(window, Named<Button>(window, "Ask"));
+            Click(window, Named<Button>(window, "Submit Ask question"));
+            PumpUntil(() => model.HasAskError);
 
-        Assert.IsFalse(model.HasNotice);
-        Assert.IsFalse(ActionButton(window, "Dismiss").IsEffectivelyVisible);
-    });
+            var retry = Named<Button>(window, "Retry Ask question");
+            Assert.IsTrue(retry.IsEffectivelyVisible);
+            Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>()
+                .Any(text => text.IsEffectivelyVisible && text.Text == "Ask is disabled on this server."));
+            Click(window, retry);
+            PumpUntil(() => model.HasInsufficientAskEvidence);
+
+            Assert.IsFalse(retry.IsEffectivelyVisible);
+            Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>()
+                .Any(text => text.IsEffectivelyVisible && text.Text == "There is not enough evidence to answer this question."));
+            Assert.AreEqual(2, submissions);
+        });
+    }
+
+    private const string AskJob = """{"job_id":"ae31be19-aac1-4f4d-8be3-71a7d716daa2","poll_token":"poll-token"}""";
 
     [TestMethod]
     public Task CaptionButtonsMaximizeRestoreMinimizeAndClose() => WithWindow((window, _) =>
@@ -422,7 +456,6 @@ public sealed class DesktopUiTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    // Runs dispatcher jobs until an API response has been applied to the view model.
     private static void PumpUntil(Func<bool> condition)
     {
         var timeout = DateTime.UtcNow.AddSeconds(2);
@@ -436,7 +469,7 @@ public sealed class DesktopUiTests
         Assert.IsTrue(condition(), "The record request did not complete in time.");
     }
 
-    private static HttpResponseMessage Json(string body) => new(System.Net.HttpStatusCode.OK)
+    private static HttpResponseMessage Json(string body, System.Net.HttpStatusCode status = System.Net.HttpStatusCode.OK) => new(status)
     {
         Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
     };

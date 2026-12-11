@@ -10,7 +10,6 @@ using CompanyBrain.Client.Api;
 
 namespace CompanyBrain.Client.ViewModels;
 
-// Support agreements of the selected customer and opening their PDFs (#49).
 public partial class MainViewModel
 {
     public const int CustomerAgreementLimit = 100;
@@ -25,7 +24,6 @@ public partial class MainViewModel
     [NotifyPropertyChangedFor(nameof(ShowCustomerAgreementsEmpty), nameof(HasCustomerAgreementsError))]
     public partial string? CustomerAgreementsError { get; set; }
 
-    // The agreement whose PDF is being downloaded, or null.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOpeningAgreementPdf), nameof(OpeningAgreementPdfText))]
     public partial string? OpeningAgreementId { get; set; }
@@ -42,8 +40,6 @@ public partial class MainViewModel
     public string OpeningAgreementPdfText => $"Opening the PDF for {OpeningAgreementId}…";
     public bool HasAgreementPdfError => AgreementPdfError is not null;
 
-    // Opens a downloaded PDF in the platform viewer. App sets it from the
-    // window's launcher; tests replace it. Returns false if nothing opened.
     public Func<FileInfo, Task<bool>>? OpenFile { get; set; }
 
     public AgreementDocumentStore DocumentStore { get; set; } = new();
@@ -140,8 +136,6 @@ public partial class MainViewModel
         AgreementPdfError = null;
         _failedAgreement = null;
 
-        // Only a row of the customer on screen can be opened, so a stale row
-        // can never open another customer's document.
         if (CurrentCustomer?.CustomerId != agreement.CustomerId || !CustomerAgreements.Contains(agreement))
             return;
 
@@ -161,39 +155,12 @@ public partial class MainViewModel
 
         try
         {
-            // The document is requested by the row's own agreement ID.
-            var content = await Api.GetBytesAsync(
-                $"agreements/{Uri.EscapeDataString(agreement.AgreementId)}/pdf", "application/pdf",
-                cancellation.Token);
-            if (!IsCurrent())
-                return;
-
-            if (!LooksLikePdf(content))
-            {
-                FailAgreementPdf(agreement, "the service did not return a PDF document.");
-                return;
-            }
-
-            var file = DocumentStore.Save(agreement.AgreementId, content);
-            if (!await OpenFile(file) && IsCurrent())
-                FailAgreementPdf(agreement, "no PDF viewer could open the document.");
+            var failure = await DownloadAndOpenAgreementPdfAsync(agreement.AgreementId, cancellation.Token);
+            if (failure is not null && IsCurrent())
+                FailAgreementPdf(agreement, failure);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-        }
-        catch (Exception exception)
-        {
-            if (!IsCurrent())
-                return;
-
-            var reason = exception switch
-            {
-                ApiException { Kind: ApiErrorKind.NotFound } => "the PDF was not found.",
-                ApiException apiError => GetRecordErrorMessage("agreement document", apiError),
-                IOException or UnauthorizedAccessException => $"the PDF could not be saved: {exception.Message}",
-                _ => $"the PDF viewer failed: {exception.Message}",
-            };
-            FailAgreementPdf(agreement, reason);
         }
         finally
         {
@@ -204,6 +171,38 @@ public partial class MainViewModel
             }
 
             cancellation.Dispose();
+        }
+    }
+
+    private async Task<string?> DownloadAndOpenAgreementPdfAsync(string agreementId, CancellationToken cancellationToken)
+    {
+        if (Api is null || OpenFile is not { } openFile)
+            return "opening PDFs is not available in this window.";
+
+        try
+        {
+            var content = await Api.GetBytesAsync(
+                $"agreements/{Uri.EscapeDataString(agreementId)}/pdf", "application/pdf", cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!LooksLikePdf(content))
+                return "the service did not return a PDF document.";
+
+            var file = DocumentStore.Save(agreementId, content);
+            return await openFile(file) ? null : "no PDF viewer could open the document.";
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return exception switch
+            {
+                ApiException { Kind: ApiErrorKind.NotFound } => "the PDF was not found.",
+                ApiException apiError => GetRecordErrorMessage("agreement document", apiError),
+                IOException or UnauthorizedAccessException => $"the PDF could not be saved: {exception.Message}",
+                _ => $"the PDF viewer failed: {exception.Message}",
+            };
         }
     }
 

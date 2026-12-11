@@ -23,10 +23,10 @@ public partial class App : Application
             var api = new ApiClient(httpClient);
             var model = new MainViewModel(api);
             var window = new MainWindow { DataContext = model };
-            // Agreement PDFs open in the platform's default PDF viewer.
             model.OpenFile = file => window.Launcher.LaunchFileInfoAsync(file);
             desktop.Exit += (_, _) =>
             {
+                model.CancelAskActivity();
                 httpClient.Dispose();
                 model.DocumentStore.DeleteAll();
             };
