@@ -71,13 +71,33 @@ class WorkerTests(unittest.TestCase):
             with self.subTest(code=code), patch("worker.ollama_worker._post_json", side_effect=error):
                 self.assertEqual(self.worker.infer(self.job), {"status": "failed", "error_code": code, "retryable": retryable})
 
-    def test_model_timeout_respects_the_claimed_lease(self):
-        expires = datetime.now(timezone.utc) + timedelta(seconds=12)
+    def test_model_timeout_reserves_the_configured_api_timeout(self):
+        with patch.dict(os.environ, {"WORKER_HTTP_TIMEOUT": "7"}):
+            worker = Worker(Settings.from_env())
+        now = datetime.now(timezone.utc)
+        expires = now + timedelta(seconds=12)
         job = Job(self.job.job_id, self.job.lease_token, expires, self.job.question, self.job.evidence)
-        with patch("worker.ollama_worker._post_json", return_value=(200, model_response(ANSWER))) as post:
-            self.assertEqual(self.worker.infer(job), ANSWER)
-        self.assertGreater(post.call_args.args[-1], 0)
-        self.assertLessEqual(post.call_args.args[-1], 10)
+        with (
+            patch("worker.ollama_worker.datetime") as clock,
+            patch("worker.ollama_worker._post_json", return_value=(200, model_response(ANSWER))) as post,
+        ):
+            clock.now.return_value = now
+            self.assertEqual(worker.infer(job), ANSWER)
+        self.assertEqual(post.call_args.args[-1], 5)
+
+    def test_inference_does_not_start_when_only_result_submission_fits(self):
+        now = datetime.now(timezone.utc)
+        expires = now + timedelta(seconds=self.worker.settings.api_timeout)
+        job = Job(self.job.job_id, self.job.lease_token, expires, self.job.question, self.job.evidence)
+        with (
+            patch("worker.ollama_worker.datetime") as clock,
+            patch("worker.ollama_worker._post_json", return_value=(200, model_response(ANSWER))) as post,
+        ):
+            clock.now.return_value = now
+            self.assertEqual(self.worker.infer(job), {
+                "status": "failed", "error_code": "inference_timeout", "retryable": True,
+            })
+        post.assert_not_called()
 
     def test_accepts_insufficient_evidence_and_rejects_bad_citations(self):
         inadequate = {"status": "insufficient_evidence"}

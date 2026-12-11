@@ -47,7 +47,7 @@ certificate and hostname and keeps bearer credentials on the configured origin.
 | `OLLAMA_URL` | `http://127.0.0.1:11434` |
 | `OLLAMA_MODEL` | Required |
 | `WORKER_POLL_INTERVAL` | 2 seconds when idle or the API is temporarily unavailable |
-| `WORKER_INFERENCE_TIMEOUT` | 60 seconds, shortened when needed to allow result submission before lease expiry |
+| `WORKER_INFERENCE_TIMEOUT` | 60 seconds, capped to reserve WORKER_HTTP_TIMEOUT for result submission before lease expiry |
 | `WORKER_HTTP_TIMEOUT` | 10 seconds for claim and result requests |
 
 Use `--once` to process at most one available job. A stopped Ollama instance,

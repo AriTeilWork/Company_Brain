@@ -208,7 +208,7 @@ class Worker:
         if not job.evidence:
             return {"status": "insufficient_evidence"}
         remaining = (job.lease_expires_at - datetime.now(timezone.utc)).total_seconds()
-        timeout = min(self.settings.inference_timeout, remaining - min(self.settings.api_timeout, 2))
+        timeout = min(self.settings.inference_timeout, remaining - self.settings.api_timeout)
         if timeout <= 0:
             return _failure("inference_timeout", retryable=True)
         passage_ids = [passage["passage_id"] for passage in job.evidence]
