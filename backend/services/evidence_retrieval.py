@@ -65,9 +65,14 @@ _INVENTORY = re.compile(r"\b(?:inventory|stock)\b", re.IGNORECASE)
 _AVAILABILITY = re.compile(r"\b(?:availability|available|reservation|reserved)\b", re.IGNORECASE)
 _HANDOVER = re.compile(r"\b(?:hand[ -]?over|duty notes?)\b", re.IGNORECASE)
 _FULFILMENT = re.compile(r"\b(?:pick[ -]?up|suitable unit|assign\w*|confirm\w*|reserv\w*)\b", re.IGNORECASE)
-_TICKET_STATUS = re.compile(r"\b(?:status|what happened|what(?:'s| is) next|next steps?)\b", re.IGNORECASE)
+_TICKET_STATUS = re.compile(
+    r"\b(?:status|is\s+(?:(?:the\s+)?(?:support\s+)?ticket\s+)?(?:still\s+|already\s+)?(?:open|resolved|closed))\b",
+    re.IGNORECASE,
+)
+_CURRENT_STATUS = re.compile(r"\b(?:current|currently|now|today)\b", re.IGNORECASE)
+_TICKET_UPDATE = re.compile(r"\b(?:what happened|what(?:'s| is) next|next steps?)\b", re.IGNORECASE)
 _POLICY = re.compile(r"\b(?:policy|eligib\w*|entitle\w*|cover\w*)\b", re.IGNORECASE)
-_OPERATIONAL_TOPICS = {"inventory", "handover"}
+_RECORD_TOPICS = {"inventory", "handover", "ticket_status"}
 
 
 @dataclass(frozen=True)
@@ -79,7 +84,7 @@ class RecordReference:
 
 @dataclass(frozen=True)
 class EvidencePassage:
-    kind: Literal["guide", "agreement", "inventory", "handover"]
+    kind: Literal["guide", "agreement", "inventory", "handover", "ticket"]
     passage_id: str
     source_id: str
     source_url: str
@@ -183,6 +188,10 @@ def _resolve_identifiers(
     return records, issues, None
 
 
+def _ticket_source_url(ticket_id: str) -> str:
+    return f"/api/v1/tickets/{quote(ticket_id, safe='')}"
+
+
 def _resolve_ticket(
     session: Session, ticket_id: str, records: list[RecordReference], issues: list[EvidenceIssue]
 ) -> SupportTicket | None:
@@ -190,7 +199,7 @@ def _resolve_ticket(
     if ticket is None:
         issues.append(EvidenceIssue("unknown_ticket_id", (ticket_id,)))
         return None
-    records.append(RecordReference("ticket", ticket_id, f"/api/v1/tickets/{quote(ticket_id, safe='')}"))
+    records.append(RecordReference("ticket", ticket_id, _ticket_source_url(ticket_id)))
     identifiers = {"device": ticket.device_id, "customer": ticket.customer_id}
     for record in records:
         if record.kind in identifiers and identifiers[record.kind] != record.record_id:
@@ -217,12 +226,16 @@ def _search_parts(question: str, customer_context: bool, ticket_context: bool) -
             fulfilment = ticket_context and bool(_FULFILMENT.search(clause)) and not policy
             inventory = bool(_LOAN_DEVICE_ID.search(clause) or _INVENTORY.search(clause) or fulfilment
                              or (loan and not policy and _AVAILABILITY.search(clause)))
-            handover = bool(_HANDOVER.search(clause) or fulfilment or (ticket_context and _TICKET_STATUS.search(clause)))
+            handover = bool(_HANDOVER.search(clause) or fulfilment or (ticket_context and _TICKET_UPDATE.search(clause)))
+            asks_status = ticket_context and bool(_TICKET_STATUS.search(clause))
+            ticket_status = asks_status and not (inventory or handover or policy)
+            if ticket_status:
+                topics["ticket_status"] = False
             if inventory:
                 topics["inventory"] = False
-            if handover:
+            if handover or (asks_status and not ticket_status):
                 topics["handover"] = False
-            if (inventory or handover) and not policy:
+            if (inventory or handover or ticket_status) and not policy:
                 continue
             if loan:
                 topics["loan"] = topics.get("loan", False) or customer_context or agreement
@@ -286,10 +299,16 @@ def _agreement_evidence(passage: AgreementPassage, score: float) -> EvidencePass
     )
 
 
-def _operational_passages(
+def _record_passages(
     session: Session, topics: set[str], ticket: SupportTicket | None, day: date | None, loan_device_id: str | None
 ) -> dict[str, list[EvidencePassage]]:
     matches: dict[str, list[EvidencePassage]] = {topic: [] for topic in topics}
+    if ticket is not None and "ticket_status" in topics:
+        matches["ticket_status"].append(EvidencePassage(
+            "ticket", f"ticket:{quote(ticket.ticket_id, safe='')}", ticket.ticket_id,
+            _ticket_source_url(ticket.ticket_id),
+            f"Ticket {ticket.ticket_id} has status {ticket.status}.", 1.0,
+        ))
     handover = find_handover(session, ticket.ticket_id, day) if ticket and "handover" in topics else None
     if handover is not None:
         timestamp = handover.handed_over_at.astimezone(UTC)
@@ -316,6 +335,8 @@ def _operational_passages(
 
 
 def _select_passages(groups: Iterable[list[EvidencePassage]], limit: int) -> list[EvidencePassage]:
+    if limit <= 0:
+        return []
     selected: dict[str, EvidencePassage] = {}
     for row in zip_longest(*groups):
         for passage in row:
@@ -349,15 +370,21 @@ def retrieve_evidence(
         return EvidenceResult("insufficient_evidence", tuple(records), (), (*issues, EvidenceIssue("invalid_incident_date")))
 
     parts = _search_parts(question, customer_context, ticket_context)
-    policy_parts = [part for part in parts if part.name not in _OPERATIONAL_TOPICS]
-    operational_topics = {part.name for part in parts} & _OPERATIONAL_TOPICS
-    loan_device_id = _explicit_id(question, None, _LOAN_DEVICE_ID, "loan_device", issues) if operational_topics else None
-    if "handover" in operational_topics and not ticket_context:
+    policy_parts = [part for part in parts if part.name not in _RECORD_TOPICS]
+    record_topics = {part.name for part in parts} & _RECORD_TOPICS
+    loan_device_id = (
+        _explicit_id(question, None, _LOAN_DEVICE_ID, "loan_device", issues)
+        if record_topics & {"inventory", "handover"} else None
+    )
+    if "handover" in record_topics and not ticket_context:
         issues.append(EvidenceIssue("ticket_required"))
+    # Tickets store the latest status rather than a history of status changes.
+    if requested_day is not None and requested_day != today and not _CURRENT_STATUS.search(question):
+        record_topics.discard("ticket_status")
     identifiers_resolved = not issues
-    operational_matches = (
-        _operational_passages(session, operational_topics, ticket, requested_day, loan_device_id)
-        if identifiers_resolved and operational_topics else {}
+    record_matches = (
+        _record_passages(session, record_topics, ticket, requested_day, loan_device_id)
+        if identifiers_resolved and record_topics else {}
     )
 
     agreement_id = None
@@ -401,16 +428,16 @@ def retrieve_evidence(
         (agreement_matches[part.name] for part in agreement_order if part.name in agreement_matches),
         AGREEMENT_LIMIT,
     )
-    operational = [passage for part in parts for passage in operational_matches.get(part.name, ())]
-    remaining = GUIDE_LIMIT + AGREEMENT_LIMIT - len(pdfs) - len(operational)
+    record_passages = [passage for part in parts for passage in record_matches.get(part.name, ())]
+    remaining = GUIDE_LIMIT + AGREEMENT_LIMIT - len(pdfs) - len(record_passages)
     guides = _select_passages(guide_matches.values(), min(GUIDE_LIMIT, remaining))
-    passages = (*pdfs, *operational, *guides)
+    passages = (*pdfs, *record_passages, *guides)
     selected = {passage.passage_id for passage in passages}
     uncovered = []
     for part in parts:
         candidates = agreement_matches.get(part.name, [])
         if not part.requires_agreement:
-            candidates = candidates + guide_matches.get(part.name, []) + operational_matches.get(part.name, [])
+            candidates = candidates + guide_matches.get(part.name, []) + record_matches.get(part.name, [])
         if selected.isdisjoint(passage.passage_id for passage in candidates):
             uncovered.append(part.name)
     if not parts or uncovered:

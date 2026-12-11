@@ -26,6 +26,11 @@ the Helsinki incident day for agreements and the current Helsinki day for guides
 }
 ```
 
+For a status question such as `What is the current status of ticket HD-218?`,
+Ask reads the current ticket record and returns a completed job without an
+inference lease. Poll it the same way as other Ask requests. The citation
+has kind `ticket` and links to `/api/v1/tickets/HD-218`.
+
 Keep the returned `poll_token` with its job ID and send it as a bearer token
 on each poll. Treat the token as a short-lived secret. Use your trusted
 application connection and HTTPS across untrusted networks. Polling without

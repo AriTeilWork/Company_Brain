@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:api="using:CompanyBrain.Client.Api" xmlns:vm="using:CompanyBrain.Client.ViewModels"
+             xmlns:views="using:CompanyBrain.Client.Views"
              x:Class="CompanyBrain.Client.Views.AskView" x:DataType="vm:MainViewModel">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="30,50,26,30">
@@ -53,6 +54,9 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <Panel x:Name="CitedTicketPanel" IsVisible="{Binding ShowAskTicket}">
+                        <views:TicketDetailPanel DataContext="{Binding AskTicket}" />
+                    </Panel>
                     <TextBlock Text="{Binding AskSourceError}" IsVisible="{Binding HasAskSourceError}"
                                FontSize="20" TextWrapping="Wrap" />
                 </StackPanel>

@@ -26,9 +26,9 @@ class AskAccepted(BaseModel):
 
 class Citation(BaseModel):
     passage_id: str
-    kind: Literal["guide", "agreement", "inventory", "handover"]
+    kind: Literal["guide", "agreement", "inventory", "handover", "ticket"]
     source_id: str
-    source_url: str = Field(description="Relative API URL for the cited revision, page or timestamped record.")
+    source_url: str = Field(description="Relative API URL for the cited revision, page or record.")
     version: str | None = None
     heading: str | None = None
     heading_anchor: str | None = None

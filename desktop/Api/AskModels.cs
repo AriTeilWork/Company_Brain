@@ -24,7 +24,7 @@ public sealed record AskCitation(
     int? PageNumber,
     string? SourceTimestamp)
 {
-    public bool CanOpen => Kind is "guide" or "agreement";
+    public bool CanOpen => Kind is "guide" or "agreement" or "ticket";
 
     public string Label => Kind switch
     {
