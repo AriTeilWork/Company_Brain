@@ -10,7 +10,9 @@ param(
     [Parameter(Mandatory)]
     [string] $InnoCompiler,
 
-    [string] $OutputDirectory = (Join-Path $PSScriptRoot "../../.local/desktop-release/$Version")
+    [string] $OutputDirectory = (Join-Path $PSScriptRoot "../../.local/desktop-release/$Version"),
+
+    [switch] $IncludeLinuxPackage
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,7 +41,7 @@ try {
     )
 
     dotnet @publishArguments --runtime win-x64 --output $windows
-    & $compiler "/DReleaseVersion=$Version" "/DPublishDir=$windows" "/O$assets" (Join-Path $PSScriptRoot 'CompanyBrain.iss')
+    & $compiler '/Qp' "/DReleaseVersion=$Version" "/DPublishDir=$windows" "/O$assets" (Join-Path $PSScriptRoot 'CompanyBrain.iss')
 
     dotnet @publishArguments --runtime linux-x64 --output $linux `
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
@@ -47,6 +49,14 @@ try {
     Copy-Item -LiteralPath (Join-Path $linux 'CompanyBrain.Client') -Destination (Join-Path $assets $linuxBinary)
 
     $releaseFiles = @("Company-Brain-$Version-windows-x64-setup.exe", $linuxBinary)
+    if ($IncludeLinuxPackage) {
+        $deb = "company-brain-desktop_${Version}_amd64.deb"
+        $binaryPath = wsl.exe --exec wslpath -u (Join-Path $assets $linuxBinary)
+        $packagePath = wsl.exe --exec wslpath -u (Join-Path $assets $deb)
+        wsl.exe --cd $PSScriptRoot --exec sh ./build-linux-package.sh $Version $binaryPath $packagePath
+        $releaseFiles += $deb
+    }
+
     $checksums = foreach ($file in $releaseFiles) {
         $hash = (Get-FileHash -LiteralPath (Join-Path $assets $file)).Hash.ToLowerInvariant()
         "$hash  $file"

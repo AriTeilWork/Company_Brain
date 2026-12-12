@@ -32,7 +32,14 @@ The installer, Linux executable and SHA-256 checksums go in
 `../.local/desktop-release/<version>/downloads/`. Both builds include the .NET
 runtime and use the API address passed to the build. After downloading the
 Linux executable, run `chmod +x Company-Brain-0.1.0-linux-x64` and launch it
-from an active graphical session. Use public endpoint configuration only.
+from an active graphical session.
+
+Add `-IncludeLinuxPackage` to also build a `.deb` with the Company Brain icon and
+application-menu entry. This uses `dpkg-deb` in the default WSL distribution.
+Install that package on Ubuntu or Debian with
+`sudo apt install ./company-brain-desktop_<version>_amd64.deb`.
+
+Use public endpoint configuration only.
 The backend issues a separate polling token for each Ask request and keeps
 worker credentials on the server and worker.
 

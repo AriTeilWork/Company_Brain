@@ -9,6 +9,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 OutputBaseFilename=Company-Brain-{#ReleaseVersion}-windows-x64-setup
+SetupIconFile=..\Assets\company-brain.ico
 UninstallDisplayIcon={app}\CompanyBrain.Client.exe
 Compression=lzma2
 SolidCompression=yes
@@ -18,7 +19,7 @@ WizardStyle=modern
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
-Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{userprograms}\Company Brain"; Filename: "{app}\CompanyBrain.Client.exe"

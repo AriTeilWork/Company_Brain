@@ -223,6 +223,5 @@ web/
 The web client talks only to the FastAPI API. It never connects to PostgreSQL.
 The backend and the desktop client are not changed by this folder.
 
-The Company Brain flame mark is stored in `src/assets/fire.svg` so the web
-client can be built independently. Its Heroicons license is in
-`src/assets/HEROICONS-LICENSE.txt`.
+The Company Brain logo in `src/assets/company-brain.svg` is used in the sidebar
+and as the browser favicon.
