@@ -4,7 +4,12 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/company-brain.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(CompanyBrainApiBaseUrl)' != ''">
+    <AssemblyMetadata Include="CompanyBrainApiBaseUrl" Value="$(CompanyBrainApiBaseUrl)" />
+  </ItemGroup>
 
   <ItemGroup>
     <Compile Remove="Tests\**\*.cs" />

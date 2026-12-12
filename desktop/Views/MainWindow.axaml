@@ -3,7 +3,7 @@
         xmlns:vm="using:CompanyBrain.Client.ViewModels"
         xmlns:views="using:CompanyBrain.Client.Views"
         x:Class="CompanyBrain.Client.Views.MainWindow" x:DataType="vm:MainViewModel"
-        Title="Company Brain · Ember Island IT Services" Icon="/Assets/avalonia-logo.ico"
+        Title="Company Brain · Ember Island IT Services" Icon="/Assets/company-brain.ico"
         Width="1440" Height="810" MinWidth="1100" MinHeight="700" WindowStartupLocation="CenterScreen"
         WindowDecorations="BorderOnly" ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="0">
@@ -12,7 +12,7 @@
         <Border Background="{StaticResource SidebarBrush}">
             <Grid RowDefinitions="120,*,Auto">
                 <Grid ColumnDefinitions="42,14,*" Margin="24,26,18,0" VerticalAlignment="Top">
-                    <Path Data="{StaticResource FlameIcon}" Fill="#F15A0B" Width="40" Height="52" Stretch="Uniform" VerticalAlignment="Top" />
+                    <Image Source="/Assets/company-brain.png" Width="40" Height="52" Stretch="Uniform" VerticalAlignment="Top" />
                     <StackPanel Grid.Column="2" Spacing="5" Margin="0,2,0,0">
                         <TextBlock Text="Company Brain" Foreground="#F7FAFC" FontSize="27" FontWeight="Bold" LetterSpacing="-0.7" />
                         <TextBlock Text="Ember Island IT Services" Foreground="#DFE6EB" FontSize="17" />

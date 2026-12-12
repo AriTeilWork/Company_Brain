@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Company Brain
+Comment=IT support workspace
+Exec=/usr/bin/company-brain
+Icon=io.github.ariteilwork.CompanyBrain
+Terminal=false
+StartupWMClass=io.github.ariteilwork.CompanyBrain
+Categories=Office;

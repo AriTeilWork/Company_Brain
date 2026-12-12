@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes } from 'react-router-dom'
-import flameIcon from './assets/fire.svg'
+import companyBrainLogo from './assets/company-brain.svg?no-inline'
 import { AskPage } from './features/ask/AskPage.tsx'
 import { TicketCitationPage } from './features/tickets/TicketCitationPage.tsx'
 import { GuideDetailPage } from './features/guides/GuideDetailPage.tsx'
@@ -56,7 +56,7 @@ function AppLayout() {
     <div className="app-shell">
       <aside className="sidebar">
         <Link className="brand" to="/devices" aria-label="Company Brain home">
-          <img className="brand-mark" src={flameIcon} alt="" />
+          <img className="brand-mark" src={companyBrainLogo} alt="" />
           <span className="brand-copy">
             <strong>Company Brain</strong>
             <span>Ember Island IT Services</span>
