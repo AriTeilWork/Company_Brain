@@ -286,6 +286,52 @@ public sealed class DesktopUiTests
     });
 
     [TestMethod]
+    public Task AskTicketCitationOpensTheTicketCard() => WithWindow(request =>
+    {
+        return request.RequestUri!.PathAndQuery switch
+        {
+            "/api/v1/ask" when request.Method == HttpMethod.Post => Json(AskJob, System.Net.HttpStatusCode.Accepted),
+            "/api/v1/ask/ae31be19-aac1-4f4d-8be3-71a7d716daa2" =>
+                Json("""
+                    {"job_id":"ae31be19-aac1-4f4d-8be3-71a7d716daa2","status":"answered",
+                    "answer":"Ticket HD-218 has status resolved.",
+                    "sources":[{"kind":"ticket","source_id":"HD-218","source_url":"/api/v1/tickets/HD-218"}]}
+                    """),
+            "/api/v1/tickets/HD-218" =>
+                Json("""
+                    {"ticket_id":"HD-218","customer_id":"CUST-002","device_id":"LT-1042","status":"resolved",
+                    "title":"Laptop will not start","opened_at":"2026-11-13T14:05:00+02:00",
+                    "description":"No startup screen.","resolution":"Replaced the dock cable."}
+                    """),
+            _ => throw new AssertFailedException($"Unexpected request {request.RequestUri}"),
+        };
+    }, (window, model) =>
+    {
+        model.Question = "HD-218 ticket status?";
+        Click(window, Named<Button>(window, "Ask"));
+        Click(window, Named<Button>(window, "Submit Ask question"));
+        PumpUntil(() => model.HasAskAnswer);
+        Assert.AreEqual("Ticket HD-218 has status resolved.", model.AskAnswer);
+
+        var ask = window.GetVisualDescendants().OfType<AskView>().Single();
+        var ticketPanel = ask.GetVisualDescendants().OfType<TicketDetailPanel>().Single();
+        Assert.IsFalse(ticketPanel.IsEffectivelyVisible);
+        var sourceLink = ask.GetVisualDescendants().OfType<Button>()
+            .Single(button => button.IsEffectivelyVisible && button.Content is TextBlock label && label.Text == "HD-218");
+        Click(window, sourceLink);
+        PumpUntil(() => model.AskTicket.CurrentTicket?.TicketId == "HD-218");
+
+        Assert.AreEqual("Ask", model.Section);
+        Assert.IsTrue(ticketPanel.IsEffectivelyVisible);
+        Assert.IsTrue(ticketPanel.GetVisualDescendants().OfType<TextBlock>()
+            .Any(text => text.IsEffectivelyVisible && text.Text == "Replaced the dock cable."));
+
+        Click(window, Named<Button>(window, "Devices"));
+        Assert.IsNull(model.AskTicket.CurrentTicket);
+        Assert.IsFalse(ticketPanel.IsEffectivelyVisible);
+    });
+
+    [TestMethod]
     public Task AskShowsRetryAfterFailureAndInsufficientEvidenceAfterRetry()
     {
         var submissions = 0;

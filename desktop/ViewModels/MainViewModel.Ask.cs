@@ -45,6 +45,9 @@ public partial class MainViewModel
     [ObservableProperty]
     public partial IReadOnlyList<AskCitation> AskSources { get; set; } = [];
 
+    [ObservableProperty]
+    public partial bool ShowAskTicket { get; set; }
+
     public bool IsAskPending => AskProgress is not null;
     public bool HasAskAnswer => AskAnswer is not null;
     public bool HasAskError => AskError is not null;
@@ -75,6 +78,8 @@ public partial class MainViewModel
     {
         CancelRequest(ref _askCancellation);
         CancelRequest(ref _askCitationCancellation);
+        ShowAskTicket = false;
+        AskTicket.Clear();
         AskProgress = null;
     }
 
@@ -202,6 +207,20 @@ public partial class MainViewModel
 
         CancelRequest(ref _askCitationCancellation);
         AskSourceError = null;
+        if (citation.Kind == "ticket")
+        {
+            var id = citation.SourceId;
+            if (IsDotSegment(id) || id != id.Trim() || citation.SourceUrl != $"/api/v1/tickets/{Uri.EscapeDataString(id)}")
+            {
+                AskSourceError = "The cited ticket link is invalid.";
+                return;
+            }
+
+            ShowAskTicket = true;
+            await AskTicket.OpenTicketCommand.ExecuteAsync(id);
+            return;
+        }
+
         if (citation.Kind == "guide")
         {
             if (!GuideLinkTarget.TryParseInternal(citation.SourceUrl, out var guideId, out var fragment, out var version)

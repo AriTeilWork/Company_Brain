@@ -292,6 +292,103 @@ def operational_pack(evidence_db, tmp_path):
     return pack_root
 
 
+@pytest.mark.parametrize(("question", "ticket_id", "status"), [
+    ("What is the current status of support ticket HD-218 for laptop LT-1042?", "HD-218", "resolved"),
+    ("HD-218 ticket status?", "HD-218", "resolved"),
+    ("Is HD-230 still open?", "HD-230", "open"),
+    ("What is the status of HD-210?", "HD-210", "resolved"),
+])
+def test_ask_returns_current_ticket_status_and_resolving_link(evidence_db, operational_pack, ask_redis, monkeypatch,
+                                                              question, ticket_id, status):
+    def override_session():
+        with evidence_db() as session:
+            yield session
+
+    monkeypatch.setitem(app.dependency_overrides, get_session, override_session)
+    with TestClient(app) as client:
+        accepted = client.post("/api/v1/ask", json={"question": question})
+        assert accepted.status_code == 202
+        job = accepted.json()
+        answer = client.get(
+            accepted.headers["location"], headers={"Authorization": f"Bearer {job['poll_token']}"},
+        ).json()
+
+        assert answer["status"] == "answered"
+        assert answer["attempt"] == 0
+        assert answer["answer"] == f"Ticket {ticket_id} has status {status}."
+        source, = answer["sources"]
+        assert (source["kind"], source["source_id"], source["source_url"]) == (
+            "ticket", ticket_id, f"/api/v1/tickets/{ticket_id}",
+        )
+        ticket = client.get(source["source_url"])
+        assert ticket.status_code == 200 and ticket.json()["status"] == status
+        assert client.post("/api/v1/worker/jobs/claim", headers={"Authorization": f"Bearer {WORKER_A}"}).status_code == 204
+
+
+@pytest.mark.parametrize(("question", "ticket_id", "status", "resolution"), [
+    ("What is the status and resolution of HD-218?", "HD-218", "resolved",
+     "A replacement dock cable resolved the original issue."),
+    ("What is the status of HD-218, and how was it resolved?", "HD-218", "resolved",
+     "A replacement dock cable resolved the original issue."),
+    ("What is the status and resolution of HD-230?", "HD-230", "open",
+     "No resolution is recorded for ticket HD-230."),
+])
+def test_ask_keeps_status_and_resolution_in_ticket_evidence(
+    evidence_db, operational_pack, ask_redis, monkeypatch, question, ticket_id, status, resolution
+):
+    def override_session():
+        with evidence_db() as session:
+            yield session
+
+    monkeypatch.setitem(app.dependency_overrides, get_session, override_session)
+    worker = {"Authorization": f"Bearer {WORKER_A}"}
+    with TestClient(app) as client:
+        accepted = client.post("/api/v1/ask", json={"question": question})
+        assert accepted.status_code == 202
+        job = accepted.json()
+        claimed = client.post("/api/v1/worker/jobs/claim", headers=worker)
+        assert claimed.status_code == 200
+        lease = claimed.json()
+        assert lease["job_id"] == job["job_id"] and lease["question"] == question
+        passage, = lease["evidence"]
+        assert f"Ticket {ticket_id} has status {status}." in passage["text"]
+        assert resolution in passage["text"]
+
+        completed = client.post(
+            f"/api/v1/worker/jobs/{job['job_id']}/result",
+            headers={**worker, "X-Worker-Lease-Token": lease["lease_token"]},
+            json={"status": "answered", "answer": passage["text"], "cited_passage_ids": [passage["passage_id"]]},
+        )
+        assert completed.status_code == 204
+        answer = client.get(
+            accepted.headers["location"], headers={"Authorization": f"Bearer {job['poll_token']}"},
+        ).json()
+        assert answer["status"] == "answered" and answer["answer"] == passage["text"]
+        source, = answer["sources"]
+        assert (source["kind"], source["source_id"], source["source_url"]) == (
+            "ticket", ticket_id, f"/api/v1/tickets/{ticket_id}",
+        )
+
+
+def test_ticket_status_requires_the_right_ticket_and_preserves_handover_evidence(evidence_db, operational_pack):
+    with evidence_db.begin() as session:
+        import_operational_evidence(session, operational_pack)
+    with evidence_db() as session:
+        missing = retrieve_evidence(session, "What is the status of HD-999?")
+        wrong_device = retrieve_evidence(session, "What is the status of HD-218 for LT-1041?")
+        historical = retrieve_evidence(session, "What was the status of HD-218 on 2025-11-20?")
+        mixed = retrieve_evidence(
+            session, "What is the status of HD-230, and what does the shift handover say about pickup?"
+        )
+
+    assert missing.status == wrong_device.status == historical.status == "insufficient_evidence"
+    assert not missing.passages and not wrong_device.passages and not historical.passages
+    assert mixed.status == "found"
+    assert {(source.kind, source.source_id) for source in mixed.passages} >= {
+        ("ticket", "HD-230"), ("handover", "HD-230"),
+    }
+
+
 def test_operational_reimport_uses_each_recorded_instant(evidence_db, operational_pack):
     inventory = operational_pack / "optional/loan-inventory.csv"
     rows = inventory.read_text(encoding="utf-8").replace("in_repair,2026-11-20T15:45", "in_repair,2026-11-20T15:46")

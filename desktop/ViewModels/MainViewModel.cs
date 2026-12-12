@@ -14,6 +14,7 @@ public partial class MainViewModel : ViewModelBase
     public ApiClient? Api { get; }
     public TicketHistoryViewModel CustomerTickets { get; }
     public TicketHistoryViewModel DeviceTickets { get; }
+    public TicketHistoryViewModel AskTicket { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDevices), nameof(IsCustomers), nameof(IsGuides), nameof(IsAsk))]
@@ -112,6 +113,7 @@ public partial class MainViewModel : ViewModelBase
         Api = api;
         CustomerTickets = new TicketHistoryViewModel(api);
         DeviceTickets = new TicketHistoryViewModel(api);
+        AskTicket = new TicketHistoryViewModel(api);
     }
 
     partial void OnSelectedGuideChanged(GuideSummary? value)

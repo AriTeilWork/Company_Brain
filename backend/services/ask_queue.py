@@ -31,19 +31,27 @@ class AskQueue:
     def submit(self, question: str, retrieved: EvidenceResult) -> AskAccepted:
         job_id = uuid4()
         token = token_urlsafe(32)
-        if retrieved.status == "found":
-            status, result = "queued", ""
-            evidence = json.dumps([
-                {"passage_id": passage.passage_id, "text": passage.text} for passage in retrieved.passages
-            ])
-            sources = json.dumps({
-                passage.passage_id: Citation.model_validate(passage, from_attributes=True).model_dump(exclude_none=True)
-                for passage in retrieved.passages
-            })
-        else:
+        evidence = sources = ""
+        if retrieved.status == "insufficient_evidence":
             status = "insufficient_evidence"
             result = json.dumps({"issues": [asdict(issue) for issue in retrieved.issues]})
-            question = evidence = sources = ""
+            question = ""
+        else:
+            citations = {
+                passage.passage_id: Citation.model_validate(passage, from_attributes=True).model_dump(exclude_none=True)
+                for passage in retrieved.passages
+            }
+            if retrieved.status_only:
+                passage, = retrieved.passages
+                status = "answered"
+                result = json.dumps({"answer": passage.text, "sources": [citations[passage.passage_id]]})
+                question = ""
+            else:
+                status, result = "queued", ""
+                evidence = json.dumps([
+                    {"passage_id": passage.passage_id, "text": passage.text} for passage in retrieved.passages
+                ])
+                sources = json.dumps(citations)
 
         self.run(keys=self.keys, args=[
             "submit", str(job_id), token_digest(token), self.settings.job_timeout_seconds * 1000,

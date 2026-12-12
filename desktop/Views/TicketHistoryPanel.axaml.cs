@@ -21,10 +21,8 @@ public partial class TicketHistoryPanel : UserControl
             if (!IsEffectivelyVisible || DataContext != model || model.OpenTicketCommand.ExecutionTask != opening)
                 return;
 
-            if (model.CurrentTicket?.TicketId == ticketId && TicketDetailCard.IsEffectivelyVisible)
-                TicketDetailCard.BringIntoView();
-            else if (TicketDetailFailure.IsEffectivelyVisible)
-                TicketDetailFailure.BringIntoView();
+            if (model.CurrentTicket?.TicketId == ticketId || model.HasTicketDetailError)
+                TicketDetail.BringResultIntoView();
         }, DispatcherPriority.Loaded);
     }
 }

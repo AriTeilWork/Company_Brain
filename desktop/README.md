@@ -83,7 +83,7 @@ an error is returned. Leaving the screen or submitting a new question cancels
 the current polling. **Retry** resubmits the last question after an error.
 Guide citations open the cited revision and heading in the guide reader.
 Agreement citations show the cited page and open the original PDF in the
-default PDF viewer.
+default PDF viewer. Ticket citations open the current ticket details in Ask.
 
 ## Tests
 

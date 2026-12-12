@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:CompanyBrain.Client.ViewModels"
+             x:Class="CompanyBrain.Client.Views.TicketDetailPanel"
+             x:DataType="vm:TicketHistoryViewModel">
+    <StackPanel Spacing="12">
+        <Border IsVisible="{Binding IsTicketDetailLoading}" Classes="card" Padding="12">
+            <TextBlock Text="Loading ticket…" Classes="muted" />
+        </Border>
+        <TextBlock x:Name="TicketDetailFailure" IsVisible="{Binding HasTicketDetailError}" Text="{Binding TicketDetailError}"
+                   Foreground="#A3261A" TextWrapping="Wrap" />
+        <TextBlock IsVisible="{Binding ShowTicketDetailPrompt}"
+                   Text="Select a ticket to read its details."
+                   Classes="muted" TextWrapping="Wrap" />
+        <Border x:Name="TicketDetailCard" IsVisible="{Binding HasCurrentTicket}" Classes="card" Padding="14">
+            <StackPanel Spacing="10">
+                <TextBlock Text="{Binding CurrentTicket.Title}" FontSize="20" FontWeight="SemiBold"
+                           TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+                    <TextBlock Classes="tableLabel" Text="Ticket" />
+                    <TextBlock Grid.Column="1" Text="{Binding CurrentTicket.TicketId}" />
+                    <TextBlock Grid.Row="1" Classes="tableLabel" Text="Status" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CurrentTicket.Status}" />
+                    <TextBlock Grid.Row="2" Classes="tableLabel" Text="Opened (UTC)" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CurrentTicket.OpenedAtUtcDisplay}" />
+                    <TextBlock Grid.Row="3" Classes="tableLabel" Text="Description" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CurrentTicket.Description}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="4" Classes="tableLabel" Text="Resolution" />
+                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding CurrentTicket.ResolutionLabel}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="5" Classes="tableLabel" Text="Customer" />
+                    <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding CurrentTicket.CustomerId}" />
+                </Grid>
+                <Grid ColumnDefinitions="130,*">
+                    <TextBlock Classes="tableLabel" Text="Laptop" />
+                    <TextBlock Grid.Column="1" Text="{Binding CurrentTicket.DeviceLabel}" />
+                </Grid>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>
