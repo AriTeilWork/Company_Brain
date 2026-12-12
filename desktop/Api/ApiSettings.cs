@@ -1,12 +1,18 @@
 using System;
+using System.Linq;
 using System.Net.Http;
+using System.Reflection;
 
 namespace CompanyBrain.Client.Api;
 
 public sealed class ApiSettings
 {
     public const string EnvironmentVariable = "COMPANY_BRAIN_API_BASE_URL";
-    public const string DefaultBaseUrl = "http://127.0.0.1:8000/api/v1/";
+    public static string DefaultBaseUrl { get; } = typeof(ApiSettings).Assembly
+        .GetCustomAttributes<AssemblyMetadataAttribute>()
+        .FirstOrDefault(attribute => attribute.Key == "CompanyBrainApiBaseUrl")?.Value
+        ?? "http://127.0.0.1:8000/api/v1/";
+
 
     public Uri BaseAddress { get; }
 

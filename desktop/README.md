@@ -17,10 +17,30 @@ From `desktop/` in PowerShell:
 `global.json` selects .NET 11. On Linux/macOS, use `dotnet` instead of the wrapper.
 Backend setup: [backend/README.md](../backend/README.md).
 
+## Release packages
+
+Build the per-user Windows x64 installer and the Linux x64 executable on Windows
+with PowerShell 7.3+, the .NET SDK, and Inno Setup 6.7+:
+
+```powershell
+.\Packaging\build-release.ps1 -Version 0.1.0 `
+    -ApiBaseUrl 'https://<gateway-address>/api/v1/' `
+    -InnoCompiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+```
+
+The installer, Linux executable and SHA-256 checksums go in
+`../.local/desktop-release/<version>/downloads/`. Both builds include the .NET
+runtime and use the API address passed to the build. After downloading the
+Linux executable, run `chmod +x Company-Brain-0.1.0-linux-x64` and launch it
+from an active graphical session. Use public endpoint configuration only.
+The backend issues a separate polling token for each Ask request and keeps
+worker credentials on the server and worker.
+
 ## API
 
-Default: `http://127.0.0.1:8000/api/v1/`. To use the gateway, set its public
-address and port before launching:
+Development builds default to `http://127.0.0.1:8000/api/v1/`. To override the
+address embedded in a release or use a gateway during development, set the API
+URL before launching:
 
 ```powershell
 $env:COMPANY_BRAIN_API_BASE_URL = 'http://<gateway-address>:<public-web-port>/api/v1/'
