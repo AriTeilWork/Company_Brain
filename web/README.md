@@ -1,9 +1,8 @@
 # Company Brain web client
 
 React 19, TypeScript and Vite. The browser version of the technician client.
-It has responsive navigation and route placeholders for customers, devices,
-and support guides. The typed API client is in `src/api/`; feature screens are
-added in later tasks.
+It supports exact device lookup, customer and agreement details, ticket
+history, and current support guides through the existing FastAPI API.
 
 ## Requirements
 
@@ -29,6 +28,52 @@ Run from `web/`:
 
 Use `npm install <package>` only when adding a dependency, and commit the
 updated `package-lock.json`.
+
+## Verify the technician workflow
+
+Start the backend and load the course sample pack using the
+[local setup](../docs/local-development.md#start-and-verify-the-backend) and
+[core workflow checklist](https://github.com/AriTeilWork/Company_Brain/wiki/Core-workflow-verification).
+From `web/`, run `npm ci` and `npm run dev`, then open
+<http://localhost:5173>. To verify the deployed client, start at the course
+gateway at <http://vamk.net:33022> and follow the same steps.
+
+1. In **Devices**, look up `LT-1042`. Open **West Quay Accounting**
+   (`CUST-002`) via the customer link on the device.
+2. In **Support agreements**, open the PDF for `AGR-002-2026B` (**Premium IT
+   support**). Its inclusive validity dates are 2026-10-01 to 2027-09-30,
+   which cover the sample incident. Review its loan and after-hours terms.
+3. In the customer’s **Ticket history**, open `HD-230` (**Laptop fails on
+   Friday evening**). Follow the `LT-1042` link in the ticket back to the
+   device, then open `HD-230` in the device’s history. Check that the opened
+   time, status, description and unresolved state match. The description
+   records that no loan unit has been allocated.
+4. Go to **Support guides**, search for `loan` and open **Loan device policy**
+   (`GUIDE-101`, version 2.0 in the sample). Follow its **after-hours
+   procedure** link to **After-hours support** (`GUIDE-103`). Check the
+   escalation instructions against the agreement. An inventory snapshot
+   reports the last recorded status. Confirm current stock with the Service
+   Desk or duty technician before promising a unit.
+
+On the gateway, refresh `/devices/LT-1042?ticket=HD-230` and
+`/guides/GUIDE-103`. The app should reopen the ticket and guide respectively.
+Check `/api/v1/health` on the same origin for `{"status":"healthy"}` and verify
+the agreement PDF opens from the gateway.
+
+The [workflow integration test](src/TechnicianWorkflow.test.tsx) exercises the
+real routes, screens and API client against sample API responses. It runs in
+Vitest without a running backend. Use the walkthrough to verify the seeded
+FastAPI instance and Nginx routing as well. From `web/`, run the same checks
+as CI.
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+Run only the workflow test with `npm test -- src/TechnicianWorkflow.test.tsx`.
 
 ## Routes and navigation
 
@@ -138,6 +183,9 @@ production build on pushes and pull requests that change `web/`.
 (`web/.gitignore`). In production the gateway Nginx serves it from
 `/var/www/company-brain`, returns `index.html` for web routes and forwards
 `/api/` to FastAPI; see [Deploy the web client](../docs/deployment.md#deploy-the-web-client).
+Changes under `web/` deploy from `main` after Web checks passes. To run the
+build locally, use `npm run preview`; use the dev server or deployed gateway
+for the walkthrough with the same-origin API.
 
 ## Structure
 
