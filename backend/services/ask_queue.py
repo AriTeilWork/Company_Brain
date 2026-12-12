@@ -41,7 +41,8 @@ class AskQueue:
                 passage.passage_id: Citation.model_validate(passage, from_attributes=True).model_dump(exclude_none=True)
                 for passage in retrieved.passages
             }
-            if len(retrieved.passages) == 1 and (passage := retrieved.passages[0]).kind == "ticket":
+            if retrieved.status_only:
+                passage, = retrieved.passages
                 status = "answered"
                 result = json.dumps({"answer": passage.text, "sources": [citations[passage.passage_id]]})
                 question = ""

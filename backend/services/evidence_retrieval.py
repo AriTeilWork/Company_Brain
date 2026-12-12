@@ -69,10 +69,15 @@ _TICKET_STATUS = re.compile(
     r"\b(?:status|is\s+(?:(?:the\s+)?(?:support\s+)?ticket\s+)?(?:still\s+|already\s+)?(?:open|resolved|closed))\b",
     re.IGNORECASE,
 )
+_TICKET_RESOLUTION = re.compile(
+    r"\b(?:resolution|how\b.*\b(?:resolved?|fix(?:ed)?|solved?)|what\s+(?:resolved|fixed|solved))\b",
+    re.IGNORECASE,
+)
 _CURRENT_STATUS = re.compile(r"\b(?:current|currently|now|today)\b", re.IGNORECASE)
 _TICKET_UPDATE = re.compile(r"\b(?:what happened|what(?:'s| is) next|next steps?)\b", re.IGNORECASE)
 _POLICY = re.compile(r"\b(?:policy|eligib\w*|entitle\w*|cover\w*)\b", re.IGNORECASE)
-_RECORD_TOPICS = {"inventory", "handover", "ticket_status"}
+_TICKET_TOPICS = {"ticket_status", "ticket_resolution"}
+_RECORD_TOPICS = {"inventory", "handover"} | _TICKET_TOPICS
 
 
 @dataclass(frozen=True)
@@ -109,6 +114,7 @@ class EvidenceResult:
     records: tuple[RecordReference, ...]
     passages: tuple[EvidencePassage, ...]
     issues: tuple[EvidenceIssue, ...]
+    status_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -229,13 +235,16 @@ def _search_parts(question: str, customer_context: bool, ticket_context: bool) -
             handover = bool(_HANDOVER.search(clause) or fulfilment or (ticket_context and _TICKET_UPDATE.search(clause)))
             asks_status = ticket_context and bool(_TICKET_STATUS.search(clause))
             ticket_status = asks_status and not (inventory or handover or policy)
+            ticket_resolution = ticket_context and bool(_TICKET_RESOLUTION.search(clause))
             if ticket_status:
                 topics["ticket_status"] = False
+            if ticket_resolution:
+                topics["ticket_resolution"] = False
             if inventory:
                 topics["inventory"] = False
             if handover or (asks_status and not ticket_status):
                 topics["handover"] = False
-            if (inventory or handover or ticket_status) and not policy:
+            if (inventory or handover or ticket_status or ticket_resolution) and not policy:
                 continue
             if loan:
                 topics["loan"] = topics.get("loan", False) or customer_context or agreement
@@ -303,12 +312,23 @@ def _record_passages(
     session: Session, topics: set[str], ticket: SupportTicket | None, day: date | None, loan_device_id: str | None
 ) -> dict[str, list[EvidencePassage]]:
     matches: dict[str, list[EvidencePassage]] = {topic: [] for topic in topics}
-    if ticket is not None and "ticket_status" in topics:
-        matches["ticket_status"].append(EvidencePassage(
+    ticket_topics = topics & _TICKET_TOPICS
+    if ticket is not None and ticket_topics:
+        facts = []
+        if "ticket_status" in ticket_topics:
+            facts.append(f"Ticket {ticket.ticket_id} has status {ticket.status}.")
+        if "ticket_resolution" in ticket_topics:
+            facts.append(
+                f"Recorded resolution for ticket {ticket.ticket_id}: {ticket.resolution}"
+                if ticket.resolution is not None
+                else f"No resolution is recorded for ticket {ticket.ticket_id}."
+            )
+        passage = EvidencePassage(
             "ticket", f"ticket:{quote(ticket.ticket_id, safe='')}", ticket.ticket_id,
-            _ticket_source_url(ticket.ticket_id),
-            f"Ticket {ticket.ticket_id} has status {ticket.status}.", 1.0,
-        ))
+            _ticket_source_url(ticket.ticket_id), " ".join(facts), 1.0,
+        )
+        for topic in ticket_topics:
+            matches[topic].append(passage)
     handover = find_handover(session, ticket.ticket_id, day) if ticket and "handover" in topics else None
     if handover is not None:
         timestamp = handover.handed_over_at.astimezone(UTC)
@@ -378,9 +398,9 @@ def retrieve_evidence(
     )
     if "handover" in record_topics and not ticket_context:
         issues.append(EvidenceIssue("ticket_required"))
-    # Tickets store the latest status rather than a history of status changes.
+    # The current ticket record cannot verify when its status or resolution changed.
     if requested_day is not None and requested_day != today and not _CURRENT_STATUS.search(question):
-        record_topics.discard("ticket_status")
+        record_topics.difference_update(_TICKET_TOPICS)
     identifiers_resolved = not issues
     record_matches = (
         _record_passages(session, record_topics, ticket, requested_day, loan_device_id)
@@ -428,7 +448,9 @@ def retrieve_evidence(
         (agreement_matches[part.name] for part in agreement_order if part.name in agreement_matches),
         AGREEMENT_LIMIT,
     )
-    record_passages = [passage for part in parts for passage in record_matches.get(part.name, ())]
+    record_passages = list({
+        passage.passage_id: passage for part in parts for passage in record_matches.get(part.name, ())
+    }.values())
     remaining = GUIDE_LIMIT + AGREEMENT_LIMIT - len(pdfs) - len(record_passages)
     guides = _select_passages(guide_matches.values(), min(GUIDE_LIMIT, remaining))
     passages = (*pdfs, *record_passages, *guides)
@@ -443,4 +465,5 @@ def retrieve_evidence(
     if not parts or uncovered:
         issues.append(EvidenceIssue("insufficient_evidence", tuple(uncovered)))
     status = "found" if identifiers_resolved and parts and not uncovered else "insufficient_evidence"
-    return EvidenceResult(status, tuple(records), passages, tuple(issues))
+    status_only = len(parts) == 1 and parts[0].name == "ticket_status"
+    return EvidenceResult(status, tuple(records), passages, tuple(issues), status_only=status_only)

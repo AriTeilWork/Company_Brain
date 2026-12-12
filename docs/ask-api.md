@@ -31,6 +31,10 @@ Ask reads the current ticket record and returns a completed job without an
 inference lease. Poll it the same way as other Ask requests. The citation
 has kind `ticket` and links to `/api/v1/tickets/HD-218`.
 
+A question about both status and resolution goes to the worker with both facts
+from the same ticket citation. A missing resolution is identified in the
+ticket evidence.
+
 Keep the returned `poll_token` with its job ID and send it as a bearer token
 on each poll. Treat the token as a short-lived secret. Use your trusted
 application connection and HTTPS across untrusted networks. Polling without

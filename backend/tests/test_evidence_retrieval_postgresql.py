@@ -325,6 +325,51 @@ def test_ask_returns_current_ticket_status_and_resolving_link(evidence_db, opera
         assert client.post("/api/v1/worker/jobs/claim", headers={"Authorization": f"Bearer {WORKER_A}"}).status_code == 204
 
 
+@pytest.mark.parametrize(("question", "ticket_id", "status", "resolution"), [
+    ("What is the status and resolution of HD-218?", "HD-218", "resolved",
+     "A replacement dock cable resolved the original issue."),
+    ("What is the status of HD-218, and how was it resolved?", "HD-218", "resolved",
+     "A replacement dock cable resolved the original issue."),
+    ("What is the status and resolution of HD-230?", "HD-230", "open",
+     "No resolution is recorded for ticket HD-230."),
+])
+def test_ask_keeps_status_and_resolution_in_ticket_evidence(
+    evidence_db, operational_pack, ask_redis, monkeypatch, question, ticket_id, status, resolution
+):
+    def override_session():
+        with evidence_db() as session:
+            yield session
+
+    monkeypatch.setitem(app.dependency_overrides, get_session, override_session)
+    worker = {"Authorization": f"Bearer {WORKER_A}"}
+    with TestClient(app) as client:
+        accepted = client.post("/api/v1/ask", json={"question": question})
+        assert accepted.status_code == 202
+        job = accepted.json()
+        claimed = client.post("/api/v1/worker/jobs/claim", headers=worker)
+        assert claimed.status_code == 200
+        lease = claimed.json()
+        assert lease["job_id"] == job["job_id"] and lease["question"] == question
+        passage, = lease["evidence"]
+        assert f"Ticket {ticket_id} has status {status}." in passage["text"]
+        assert resolution in passage["text"]
+
+        completed = client.post(
+            f"/api/v1/worker/jobs/{job['job_id']}/result",
+            headers={**worker, "X-Worker-Lease-Token": lease["lease_token"]},
+            json={"status": "answered", "answer": passage["text"], "cited_passage_ids": [passage["passage_id"]]},
+        )
+        assert completed.status_code == 204
+        answer = client.get(
+            accepted.headers["location"], headers={"Authorization": f"Bearer {job['poll_token']}"},
+        ).json()
+        assert answer["status"] == "answered" and answer["answer"] == passage["text"]
+        source, = answer["sources"]
+        assert (source["kind"], source["source_id"], source["source_url"]) == (
+            "ticket", ticket_id, f"/api/v1/tickets/{ticket_id}",
+        )
+
+
 def test_ticket_status_requires_the_right_ticket_and_preserves_handover_evidence(evidence_db, operational_pack):
     with evidence_db.begin() as session:
         import_operational_evidence(session, operational_pack)
