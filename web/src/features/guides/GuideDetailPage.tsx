@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { api, errorMessage, isAbortError, isApiError, pathSegment, useLatestRequest } from '../../api/index.ts'
 import type { GuideDetail } from '../../api/index.ts'
 import { GuideMarkdown } from './GuideMarkdown.tsx'
+import { guideHeadingId } from './guideHeadings.ts'
 
 type DetailOutcome =
   | { guide: GuideDetail; status: 'loaded' }
@@ -11,40 +12,55 @@ type DetailOutcome =
 
 export function GuideDetailPage() {
   const { guideId = '' } = useParams()
-  const [outcome, setOutcome] = useState<{ guideId: string; value: DetailOutcome } | null>(null)
+  const [params] = useSearchParams()
+  const version = params.get('version') || undefined
+  const { hash } = useLocation()
+  const requestKey = JSON.stringify([guideId, version])
+  const [outcome, setOutcome] = useState<{ key: string; value: DetailOutcome } | null>(null)
   const nextSignal = useLatestRequest()
-  const current = outcome?.guideId === guideId ? outcome.value : null
+  const current = outcome?.key === requestKey ? outcome.value : null
   const loading = current === null
+
+  useEffect(() => {
+    if (current?.status !== 'loaded' || !hash) return
+    let anchor: string
+    try {
+      anchor = decodeURIComponent(hash.slice(1))
+    } catch {
+      return
+    }
+    document.getElementById(guideHeadingId(anchor))?.scrollIntoView?.()
+  }, [current, hash])
 
   useEffect(() => {
     const signal = nextSignal()
     let active = true
 
-    api.getJson<GuideDetail>(`guides/${pathSegment(guideId)}`, { signal })
+    api.getJson<GuideDetail>(`guides/${pathSegment(guideId)}`, { signal, query: { version } })
       .then((guide) => {
         if (!active || signal.aborted) return
-        if (guide.guide_id !== guideId) {
+        if (guide.guide_id !== guideId || (version !== undefined && guide.version !== version)) {
           setOutcome({
-            guideId,
-            value: { status: 'error', message: 'The guide service returned a different guide.' },
+            key: requestKey,
+            value: { status: 'error', message: 'The guide service returned a different guide or revision.' },
           })
           return
         }
-        setOutcome({ guideId, value: { status: 'loaded', guide } })
+        setOutcome({ key: requestKey, value: { status: 'loaded', guide } })
       })
       .catch((error: unknown) => {
         if (!active || isAbortError(error) || signal.aborted) return
         if (isApiError(error, 'not-found')) {
-          setOutcome({ guideId, value: { status: 'not-found' } })
+          setOutcome({ key: requestKey, value: { status: 'not-found' } })
           return
         }
-        setOutcome({ guideId, value: { status: 'error', message: errorMessage(error, 'guide') } })
+        setOutcome({ key: requestKey, value: { status: 'error', message: errorMessage(error, 'guide') } })
       })
 
     return () => {
       active = false
     }
-  }, [guideId, nextSignal])
+  }, [guideId, version, requestKey, nextSignal])
 
   return (
     <div className="page">
@@ -64,7 +80,9 @@ export function GuideDetailPage() {
         )}
         {current?.status === 'not-found' && (
           <p className="state-message state-error" role="alert">
-            This guide is no longer available as a current published guide.
+            {version
+              ? 'The cited guide revision is unavailable.'
+              : 'This guide is no longer available as a current published guide.'}
           </p>
         )}
         {current?.status === 'error' && (

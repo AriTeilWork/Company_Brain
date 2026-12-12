@@ -82,6 +82,29 @@ describe('support guide search', () => {
     expect(url.searchParams.get('offset')).toBe('0')
   })
 
+  test('an exact laptop ID in guide search links to the device lookup', async () => {
+    fetchMock.mockResolvedValueOnce(page([]))
+    renderAt('/guides?q=lt-1042')
+
+    expect(await screen.findByText('No matching support guides found.')).toBeTruthy()
+    const link = screen.getByRole('link', { name: 'Look up device LT-1042' })
+    expect(link.getAttribute('href')).toBe('/devices/LT-1042')
+    expect(requests()[0].searchParams.get('q')).toBe('lt-1042')
+  })
+
+  test('a cited guide loads the exact version and assigns its heading anchor', async () => {
+    fetchMock.mockResolvedValue(json({
+      ...loanGuide, version: '1.0', markdown_body: '## Eligibility and *stock*\n\nCheck current stock. [Jump to stock](#eligibility-and-stock).',
+    }))
+    renderAt('/guides/GUIDE-101?version=1.0#eligibility-and-stock')
+
+    const heading = await screen.findByRole('heading', { name: 'Eligibility and stock' })
+    expect(heading.id).toBe('guide-section-eligibility-and-stock')
+    expect(screen.getByRole('link', { name: 'Jump to stock' }).getAttribute('href'))
+      .toBe('/guides/GUIDE-101?version=1.0#eligibility-and-stock')
+    expect(requests()[0].searchParams.get('version')).toBe('1.0')
+  })
+
   test('search terms are URL-encoded', async () => {
     fetchMock.mockResolvedValue(page([]))
     renderAt()

@@ -8,6 +8,8 @@ export interface RequestOptions {
   signal?: AbortSignal
   /** Query parameters; null, undefined and empty strings are left out. */
   query?: Record<string, QueryValue>
+  /** Job-specific bearer token for an Ask poll. */
+  bearerToken?: string
 }
 
 export interface ApiClientOptions {
@@ -23,6 +25,8 @@ export interface ApiClient {
   readonly baseUrl: string
   /** GET a JSON response. Use paths relative to the base URL, e.g. `customers/CUST-002`. */
   getJson<T>(path: string, options?: RequestOptions): Promise<T>
+  /** POST a JSON body and read the JSON response. */
+  postJson<T>(path: string, body: unknown, options?: RequestOptions): Promise<T>
   /** GET a binary response, e.g. an agreement PDF. */
   getBlob(path: string, accept: string, options?: RequestOptions): Promise<Blob>
 }
@@ -55,14 +59,23 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     return url
   }
 
-  async function send(path: string, accept: string, options: RequestOptions): Promise<Sent> {
+  async function send(path: string, accept: string, options: RequestOptions, body?: string): Promise<Sent> {
     const url = buildUrl(path, options.query)
     const timeout = AbortSignal.timeout(timeoutMs)
     const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
 
+    const headers: Record<string, string> = { Accept: accept }
+    if (body !== undefined) headers['Content-Type'] = 'application/json'
+    if (options.bearerToken) headers.Authorization = `Bearer ${options.bearerToken}`
     let response: Response
     try {
-      response = await fetchImpl(url, { method: 'GET', headers: { Accept: accept }, signal })
+      response = await fetchImpl(url, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers,
+        signal,
+        ...(body !== undefined ? { body } : {}),
+        ...(options.bearerToken ? { redirect: 'error' as const } : {}),
+      })
     } catch (error) {
       throw toRequestError(error, options.signal, timeout)
     }
@@ -91,16 +104,19 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     }
   }
 
+  async function json<T>(path: string, options: RequestOptions, requestBody?: string): Promise<T> {
+    const sent = await send(path, 'application/json', options, requestBody)
+    const body = await read(sent, () => sent.response.json() as Promise<unknown>, options.signal)
+    if (body === null || body === undefined) {
+      throw new ApiError('invalid-response', 'The API returned an empty response.', { status: sent.response.status })
+    }
+    return body as T
+  }
+
   return {
     baseUrl,
-    async getJson<T>(path: string, options: RequestOptions = {}): Promise<T> {
-      const sent = await send(path, 'application/json', options)
-      const body = await read(sent, () => sent.response.json() as Promise<unknown>, options.signal)
-      if (body === null || body === undefined) {
-        throw new ApiError('invalid-response', 'The API returned an empty response.', { status: sent.response.status })
-      }
-      return body as T
-    },
+    getJson: (path, options = {}) => json(path, options),
+    postJson: (path, body, options = {}) => json(path, options, JSON.stringify(body) ?? 'null'),
     async getBlob(path: string, accept: string, options: RequestOptions = {}): Promise<Blob> {
       const sent = await send(path, accept, options)
       return read(sent, () => sent.response.blob(), options.signal)
