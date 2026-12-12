@@ -140,6 +140,21 @@ To change this, copy `.env.example` to `.env.local` (git-ignored):
 
 `VITE_API_BASE_URL` is built into the bundle, so rebuild after changing it.
 
+## Ask Company Brain
+
+Open **Ask** in the sidebar or go to `/ask`. Try “Where is the current pickup
+point for a loan laptop?” with the course sample data. The web app uses the
+existing [Ask API](../docs/ask-api.md). The backend needs Ask
+enabled, Redis, indexed source passages and a connected worker for questions
+that require inference.
+
+The page shows the queue and worker status, then the answer with sources.
+Guide links open the cited revision and heading. Agreement links open the
+cited PDF page. Timestamped inventory and handover records show their source
+time. Confirm current stock before promising a loan unit.
+
+A laptop ID entered in Support guides also gives a link to the device lookup.
+
 ## Calling the API
 
 Import from `src/api`:

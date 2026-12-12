@@ -16,6 +16,8 @@ export function GuideSearchPage() {
   const [params, setParams] = useSearchParams()
   const submittedQuery = params.get('q')
   const offset = readOffset(params.get('offset'))
+  const query = submittedQuery?.trim() ?? ''
+  const deviceId = /^LT-\d+$/i.test(query) ? query.toUpperCase() : null
   const [attempt, setAttempt] = useState(0)
   const [outcome, setOutcome] = useState<{ key: string; value: SearchOutcome } | null>(null)
   const nextSignal = useLatestRequest()
@@ -69,6 +71,11 @@ export function GuideSearchPage() {
         </div>
 
         {requestKey === null && <p className="state-message">Search by keyword to find a current support guide.</p>}
+        {deviceId && (
+          <p className="state-message">
+            <Link to={`/devices/${pathSegment(deviceId)}`}>Look up device {deviceId}</Link>
+          </p>
+        )}
         {loading && (
           <p className="state-message" role="status">
             Searching support guides…

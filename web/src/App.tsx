@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes } from 'react-router-dom'
 import flameIcon from './assets/fire.svg'
+import { AskPage } from './features/ask/AskPage.tsx'
+import { TicketCitationPage } from './features/tickets/TicketCitationPage.tsx'
 import { GuideDetailPage } from './features/guides/GuideDetailPage.tsx'
 import { GuideSearchPage } from './features/guides/GuideSearchPage.tsx'
 import { CustomerDetailPage } from './features/customers/CustomerDetailPage.tsx'
@@ -13,7 +15,7 @@ type PlaceholderPageProps = {
   message: ReactNode
 }
 
-function NavIcon({ name }: { name: 'customers' | 'devices' | 'guides' }) {
+function NavIcon({ name }: { name: 'customers' | 'devices' | 'guides' | 'ask' }) {
   if (name === 'customers') {
     return (
       <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -28,6 +30,15 @@ function NavIcon({ name }: { name: 'customers' | 'devices' | 'guides' }) {
       <svg aria-hidden="true" viewBox="0 0 24 24">
         <rect x="4" y="3.5" width="16" height="13" rx="1.5" />
         <path d="M2.5 20.5h19l-1.2-2.7H3.7Z" />
+      </svg>
+    )
+  }
+
+  if (name === 'ask') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+        <path d="M8 10.5h8" />
       </svg>
     )
   }
@@ -63,6 +74,10 @@ function AppLayout() {
           <NavLink to="/guides" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
             <NavIcon name="guides" />
             <span>Support guides</span>
+          </NavLink>
+          <NavLink to="/ask" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+            <NavIcon name="ask" />
+            <span>Ask</span>
           </NavLink>
         </nav>
       </aside>
@@ -112,6 +127,8 @@ export function AppRoutes() {
         <Route path="devices/:deviceId" element={<DeviceLookupPage />} />
         <Route path="guides" element={<GuideSearchPage />} />
         <Route path="guides/:guideId" element={<GuideDetailPage />} />
+        <Route path="ask" element={<AskPage />} />
+        <Route path="tickets/:ticketId" element={<TicketCitationPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
