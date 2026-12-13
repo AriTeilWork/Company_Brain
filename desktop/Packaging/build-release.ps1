@@ -12,7 +12,9 @@ param(
 
     [string] $OutputDirectory = (Join-Path $PSScriptRoot "../../.local/desktop-release/$Version"),
 
-    [switch] $IncludeLinuxPackage
+    [switch] $IncludeLinuxPackage,
+
+    [string] $ApiCaFile
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,6 +27,24 @@ if (![Uri]::TryCreate($ApiBaseUrl, [UriKind]::Absolute, [ref] $api) -or
     throw 'Set ApiBaseUrl to an HTTP(S) URL ending in /api/v1/, without credentials, a query or a fragment.'
 }
 $apiUrl = $api.AbsoluteUri.TrimEnd('/') + '/'
+$apiCaCertificate = $null
+if ($ApiCaFile) {
+    if ($api.Scheme -ne 'https') {
+        throw 'ApiCaFile requires an HTTPS API URL.'
+    }
+
+    $ca = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
+        (Resolve-Path -LiteralPath $ApiCaFile).Path)
+    try {
+        $constraints = $ca.Extensions | Where-Object { $_ -is [System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension] }
+        if ($ca.HasPrivateKey -or !$constraints.CertificateAuthority) {
+            throw 'ApiCaFile must contain only the public CA certificate.'
+        }
+        $apiCaCertificate = [Convert]::ToBase64String($ca.RawData)
+    } finally {
+        $ca.Dispose()
+    }
+}
 $compiler = (Resolve-Path -LiteralPath $InnoCompiler).Path
 $output = (New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName
 $build = Join-Path $output 'build'
@@ -39,6 +59,10 @@ try {
         '--artifacts-path', (Join-Path $build 'dotnet'),
         "-p:Version=$Version", "-p:CompanyBrainApiBaseUrl=$apiUrl", '-p:DebugType=none', '-p:DebugSymbols=false'
     )
+
+    if ($apiCaCertificate) {
+        $publishArguments += "-p:CompanyBrainApiCaCertificate=$apiCaCertificate"
+    }
 
     dotnet @publishArguments --runtime win-x64 --output $windows
     & $compiler '/Qp' "/DReleaseVersion=$Version" "/DPublishDir=$windows" "/O$assets" (Join-Path $PSScriptRoot 'CompanyBrain.iss')

@@ -11,6 +11,10 @@
     <AssemblyMetadata Include="CompanyBrainApiBaseUrl" Value="$(CompanyBrainApiBaseUrl)" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(CompanyBrainApiCaCertificate)' != ''">
+    <AssemblyMetadata Include="CompanyBrainApiCaCertificate" Value="$(CompanyBrainApiCaCertificate)" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Remove="Tests\**\*.cs" />
     <AvaloniaResource Include="Assets\**" />

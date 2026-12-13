@@ -1,0 +1,15 @@
+stream {
+    map $ssl_preread_protocol $company_brain_upstream {
+        ""      127.0.0.1:8080;
+        default 127.0.0.1:8443;
+    }
+
+    server {
+        listen 80;
+        ssl_preread on;
+        proxy_protocol on;
+        proxy_connect_timeout 5s;
+        proxy_timeout 120s;
+        proxy_pass $company_brain_upstream;
+    }
+}
