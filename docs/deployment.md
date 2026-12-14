@@ -9,7 +9,7 @@ Client ──HTTP──▶ LXC 1 Gateway ──HTTP :8000──▶ LXC 2 Applica
 
 | Container | Internal IP | Role | Runs |
 | --- | --- | --- | --- |
-| harri-lamp-22 | 10.0.3.122 | Gateway | Nginx on port 80, with an optional worker HTTPS listener on `127.0.0.1:443` |
+| harri-lamp-22 | 10.0.3.122 | Gateway | Nginx on port 80 for HTTP, with an optional direct Desktop HTTPS configuration. Worker HTTPS uses `127.0.0.1:443` |
 | harri-lamp-23 | 10.0.3.123 | Application | FastAPI backend as systemd service on 10.0.3.123:8000 |
 | harri-lamp-24 | 10.0.3.124 | Data | PostgreSQL 17 on 10.0.3.124:5432 |
 
@@ -107,6 +107,36 @@ The job log records the deployed commit and previous target.
 For local development the Vite dev server serves the client and proxies `/api/`
 to FastAPI (see [web/README.md](../web/README.md#api-configuration)).
 `npm run build` followed by `npm run preview` serves the production build locally.
+
+### Direct HTTPS for Desktop
+
+The external course web port `vamk.net:33022` forwards to port 80 on LXC 1.
+With direct Desktop HTTPS enabled, Nginx sends plain HTTP to
+`127.0.0.1:8080` and TLS to `127.0.0.1:8443`. Both internal web listeners
+accept the PROXY protocol from the loopback stream proxy to retain the
+client address.
+
+1. Install the Debian `libnginx-mod-stream` package compatible with the
+   installed Nginx.
+2. Issue a certificate with DNS SAN `vamk.net` using the dedicated Desktop CA.
+   Install the gateway certificate and its private key under
+   `/etc/nginx/tls/company-brain-desktop/`. Set the key's permissions to `0600`
+   and retain the CA signing key off the gateway.
+3. Enable [the Desktop HTTPS site](../deploy/nginx/company-brain-desktop-https.conf.example).
+   In the existing HTTP site, use `listen 127.0.0.1:8080 proxy_protocol default_server;`
+   and add `set_real_ip_from 127.0.0.1;` and `real_ip_header proxy_protocol;`.
+4. Include [the stream config](../deploy/nginx/company-brain-stream.conf.example)
+   from the top level of `nginx.conf`. Run `nginx -t` and reload Nginx.
+5. From a Desktop machine, check `https://vamk.net:33022/api/v1/health` using
+   the Desktop CA and check `http://vamk.net:33022/`. Both public listeners
+   return 403 for worker routes. To roll back, restore the HTTP site on port
+   80 and remove the stream include and the enabled Desktop HTTPS site, then
+   test and reload Nginx.
+
+Build the installer and Linux binary with the public CA following the
+[Desktop release instructions](../desktop/README.md#release-packages).
+Renew the gateway leaf certificate before it expires using the same CA so
+installed releases can continue to connect.
 
 ### Worker HTTPS listener
 

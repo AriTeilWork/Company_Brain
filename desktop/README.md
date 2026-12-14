@@ -43,6 +43,12 @@ Use public endpoint configuration only.
 The backend issues a separate polling token for each Ask request and keeps
 worker credentials on the server and worker.
 
+The course Desktop release uses `https://vamk.net:33022/api/v1/`. Pass that URL
+as `-ApiBaseUrl` and provide the [gateway's public CA certificate](../deploy/nginx/company-brain-desktop-ca.pem)
+with `-ApiCaFile`. The app uses that CA for its built-in API address, while TLS
+still verifies the certificate chain and hostname. Leave `-ApiCaFile` unset
+for an endpoint with a certificate trusted by the operating system.
+
 ## API
 
 Development builds default to `http://127.0.0.1:8000/api/v1/`. To override the
@@ -56,6 +62,9 @@ $env:COMPANY_BRAIN_API_BASE_URL = 'http://<gateway-address>:<public-web-port>/ap
 
 Use the same environment variable in an IDE or packaged app. Unset it to
 restore the default. The URL includes the API prefix; a trailing slash is added.
+
+For a development HTTPS endpoint with a private CA, set
+`COMPANY_BRAIN_API_CA_FILE` to the public CA certificate before launching.
 
 `App` owns one `ApiClient` for the application lifetime and passes it to
 `MainViewModel`. Reuse it in feature view models.
